@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "829295331746",
+    "project_id": "unicycle-bfa05",
+    "storage_bucket": "unicycle-bfa05.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:829295331746:android:a16641615ff7f7a8308afb",
+        "android_client_info": {
+          "package_name": "com.alif.unicycle"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXe6IZKhQp9iUSyUTjIkev53LeY5ua4N8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
