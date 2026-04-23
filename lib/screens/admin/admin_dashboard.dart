@@ -33,9 +33,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          const SafeArea(
+          SafeArea(
             bottom: false,
-            child: UniCycleHeader(),
+            child: const UniCycleHeader(),
           ),
           Expanded(child: _pages[_currentIndex]),
         ],

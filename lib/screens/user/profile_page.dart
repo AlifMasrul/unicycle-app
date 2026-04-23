@@ -33,7 +33,7 @@ class ProfilePage extends StatelessWidget {
             final userData = snapshot.data!.data() as Map<String, dynamic>?;
             final name = userData?['name'] ?? 'User';
             final email = userData?['email'] ?? '';
-            //final phone = userData?['phone'] ?? '+60195919362';
+            final phone = userData?['phone'] ?? '+60195919362';
             final totalRecycle = userData?['total_items_recycled'] ?? 0;
             final createdAt = userData?['created_at'] as Timestamp?;
             final profileImageUrl = userData?['profile_image'] as String?;
@@ -85,11 +85,11 @@ class ProfilePage extends StatelessWidget {
                               right: 0,
                               child: GestureDetector(
                                 onTap: () {
-                                  // TODO: Implement image picker
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Image upload coming soon!'),
-                                      behavior: SnackBarBehavior.floating,
+                                  // Navigate to edit profile page
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const EditProfilePage(),
                                     ),
                                   );
                                 },
@@ -155,14 +155,14 @@ class ProfilePage extends StatelessWidget {
                         const SizedBox(height: 4),
 
                         // Phone
-                        /*Text(
+                        Text(
                           phone,
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 14,
                           ),
                         ),
-                        const SizedBox(height: 16),*/
+                        const SizedBox(height: 16),
 
                         // Member Since
                         Text(

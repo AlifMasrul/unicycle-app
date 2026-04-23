@@ -28,37 +28,42 @@ class WorkerBottomNav extends StatelessWidget {
         onTap: onTap,
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF2E7D32),
-        unselectedItemColor: Colors.grey,
+        selectedItemColor: Colors.black,
+        unselectedItemColor: Colors.black,
         showSelectedLabels: true,
         showUnselectedLabels: true,
-        selectedFontSize: 12,
-        unselectedFontSize: 12,
+        selectedFontSize: 11,
+        unselectedFontSize: 11,
         elevation: 0,
         items: const [
+          // Home
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
+            icon: Icon(Icons.home_outlined, size: 28),
+            activeIcon: Icon(Icons.home, size: 28),
             label: 'Home',
           ),
+          // Request
           BottomNavigationBarItem(
-            icon: Icon(Icons.assignment_outlined),
-            activeIcon: Icon(Icons.assignment),
+            icon: Icon(Icons.edit_note_outlined, size: 28),
+            activeIcon: Icon(Icons.edit_note, size: 28),
             label: 'Request',
           ),
+          // History
           BottomNavigationBarItem(
-            icon: Icon(Icons.history),
-            activeIcon: Icon(Icons.history),
+            icon: Icon(Icons.history, size: 28),
+            activeIcon: Icon(Icons.history, size: 28),
             label: 'History',
           ),
+          // Status
           BottomNavigationBarItem(
-            icon: Icon(Icons.bar_chart),
-            activeIcon: Icon(Icons.bar_chart),
+            icon: Icon(Icons.show_chart, size: 28),
+            activeIcon: Icon(Icons.show_chart, size: 28),
             label: 'Status',
           ),
+          // Profile
           BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
+            icon: Icon(Icons.person_outline, size: 28),
+            activeIcon: Icon(Icons.person, size: 28),
             label: 'Profile',
           ),
         ],

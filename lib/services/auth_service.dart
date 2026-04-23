@@ -9,145 +9,158 @@ class AuthService extends ChangeNotifier {
   // Get current user
   User? get currentUser => _auth.currentUser;
 
-  // Stream for auth state changes
+  // Auth state changes stream
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  // ─────────────────────────────────────────
-  // REGISTER
-  // ─────────────────────────────────────────
+  // Register new user
   Future<String?> registerUser({
-    required String name,
     required String email,
     required String password,
+    required String name,
     required String role,
-    String universityId = '',
+    String? universityId,
   }) async {
     try {
-      // Create account in Firebase Auth
-      final authResult = await _auth.createUserWithEmailAndPassword(
-        email: email.trim(),
+      // Create user in Firebase Auth
+      UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
+        email: email,
         password: password,
       );
 
-      // Get UID safely
-      final uid = authResult.user?.uid;
-      if (uid == null) return 'Registration failed. Try again.';
-
-      // Save user info to Firestore
-      await _firestore.collection('users').doc(uid).set({
-        'name': name.trim(),
-        'email': email.trim(),
+      // Create user document in Firestore
+      await _firestore.collection('users').doc(userCredential.user!.uid).set({
+        'name': name,
+        'email': email,
         'role': role,
-        'university_id': universityId.trim(),
+        'university_id': universityId ?? '',
         'points': 0,
-        'total_rm_earned': 0.0,
         'total_items_recycled': 0,
         'created_at': FieldValue.serverTimestamp(),
         'status': 'active',
       });
 
-      return null; // null = success
+      notifyListeners();
+      return null; // Success
     } on FirebaseAuthException catch (e) {
-      switch (e.code) {
-        case 'weak-password':
-          return 'Password is too weak. Use at least 6 characters.';
-        case 'email-already-in-use':
-          return 'This email is already registered.';
-        case 'invalid-email':
-          return 'Invalid email address.';
-        default:
-          return e.message ?? 'Registration failed. Try again.';
+      if (e.code == 'weak-password') {
+        return 'The password is too weak.';
+      } else if (e.code == 'email-already-in-use') {
+        return 'An account already exists for that email.';
+      } else {
+        return e.message ?? 'Registration failed';
       }
     } catch (e) {
-      return 'Something went wrong. Please try again.';
+      return 'An error occurred: $e';
     }
   }
 
-  // ─────────────────────────────────────────
-  // LOGIN
-  // ─────────────────────────────────────────
+  // Login user
   Future<String?> loginUser({
     required String email,
     required String password,
   }) async {
     try {
       await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
+        email: email,
         password: password,
       );
-      notifyListeners(); // ← MAKE SURE THIS IS HERE
-      return null;
+      notifyListeners();
+      return null; // Success
     } on FirebaseAuthException catch (e) {
-      switch (e.code) {
-        case 'user-not-found':
-          return 'No account found with this email.';
-        case 'wrong-password':
-          return 'Incorrect password.';
-        case 'invalid-email':
-          return 'Invalid email address.';
-        case 'user-disabled':
-          return 'This account has been disabled.';
-        case 'invalid-credential':
-          return 'Incorrect email or password.';
-        default:
-          return e.message ?? 'Login failed. Try again.';
+      if (e.code == 'user-not-found') {
+        return 'No user found with this email.';
+      } else if (e.code == 'wrong-password') {
+        return 'Wrong password provided.';
+      } else {
+        return e.message ?? 'Login failed';
       }
     } catch (e) {
-      return 'Something went wrong: $e';
+      return 'An error occurred: $e';
     }
   }
 
-  // ─────────────────────────────────────────
-  // LOGOUT
-  // ─────────────────────────────────────────
+  // Logout user
   Future<void> logout() async {
     await _auth.signOut();
     notifyListeners();
   }
 
-  // ─────────────────────────────────────────
-  // GET USER ROLE
-  // ─────────────────────────────────────────
+  // Get user role from Firestore
   Future<String> getUserRole() async {
     try {
-      if (currentUser == null) return 'user';
-
-      final doc =
-          await _firestore.collection('users').doc(currentUser!.uid).get();
-
-      if (doc.exists) {
-        final data = doc.data();
-        if (data != null && data.containsKey('role')) {
-          return data['role'].toString();
-        }
+      if (currentUser == null) {
+        print('🔍 DEBUG: No current user logged in');
+        return 'user';
       }
+
+      print('🔍 DEBUG: Getting role for user UID: ${currentUser!.uid}');
+      print('🔍 DEBUG: User email: ${currentUser!.email}');
+      
+      DocumentSnapshot userDoc = await _firestore
+          .collection('users')
+          .doc(currentUser!.uid)
+          .get();
+
+      if (userDoc.exists) {
+        final role = userDoc.get('role') ?? 'user';
+        print('✅ DEBUG: User role from Firestore: "$role"');
+        print('📊 DEBUG: Full user data: ${userDoc.data()}');
+        return role;
+      }
+      
+      print('❌ DEBUG: User document does not exist in Firestore!');
       return 'user';
     } catch (e) {
+      print('❌ ERROR getting user role: $e');
       return 'user';
     }
   }
 
-  // ─────────────────────────────────────────
-  // GET USER DATA
-  // ─────────────────────────────────────────
+  // Get user data
   Future<Map<String, dynamic>?> getUserData() async {
     try {
       if (currentUser == null) return null;
 
-      final doc =
-          await _firestore.collection('users').doc(currentUser!.uid).get();
+      DocumentSnapshot userDoc = await _firestore
+          .collection('users')
+          .doc(currentUser!.uid)
+          .get();
 
-      return doc.exists ? doc.data() : null;
+      if (userDoc.exists) {
+        return userDoc.data() as Map<String, dynamic>;
+      }
+      return null;
     } catch (e) {
+      print('Error getting user data: $e');
       return null;
     }
   }
 
-  // ─────────────────────────────────────────
-  // STREAM USER DATA (real-time)
-  // ─────────────────────────────────────────
-  Stream<DocumentSnapshot>? getUserStream() {
-    if (currentUser == null) return null;
+  // Get user points
+  Future<int> getUserPoints() async {
+    try {
+      if (currentUser == null) return 0;
+
+      DocumentSnapshot userDoc = await _firestore
+          .collection('users')
+          .doc(currentUser!.uid)
+          .get();
+
+      if (userDoc.exists) {
+        return userDoc.get('points') ?? 0;
+      }
+      return 0;
+    } catch (e) {
+      print('Error getting user points: $e');
+      return 0;
+    }
+  }
+
+  // Get user data stream (real-time updates)
+  Stream<DocumentSnapshot> getUserStream() {
+    if (currentUser == null) {
+      return Stream.empty();
+    }
     return _firestore.collection('users').doc(currentUser!.uid).snapshots();
   }
 }

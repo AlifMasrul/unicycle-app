@@ -32,7 +32,7 @@ class LandingPage extends StatelessWidget {
 
                 // Welcome Text
                 const Text(
-                  'Welcome To\nEcoCycle',
+                  'Welcome To\nUnicycle',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 36,

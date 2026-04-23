@@ -6,19 +6,11 @@ import 'screens/landing_page.dart';
 import 'screens/user/user_dashboard.dart';
 import 'screens/admin/admin_dashboard.dart';
 import 'screens/worker/worker_dashboard.dart';
-import 'firebase_options.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'screens/worker/worker_dashboard.dart';
+import 'screens/company/company_admin_dashboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  } catch (e) {
-    // Firebase already initialized, continue
-  }
+  await Firebase.initializeApp();
   runApp(const MyApp());
 }
 
@@ -46,18 +38,15 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class AuthWrapper extends StatefulWidget {
+class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
   @override
-  State<AuthWrapper> createState() => _AuthWrapperState();
-}
-
-class _AuthWrapperState extends State<AuthWrapper> {
-  @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+    final authService = Provider.of<AuthService>(context);
+
+    return StreamBuilder(
+      stream: authService.authStateChanges,
       builder: (context, snapshot) {
         // Loading
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -70,8 +59,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         }
 
         // Logged in - route by role
-        if (snapshot.hasData && snapshot.data != null) {
-          final authService = Provider.of<AuthService>(context, listen: false);
+        if (snapshot.hasData) {
           return FutureBuilder<String>(
             future: authService.getUserRole(),
             builder: (context, roleSnapshot) {
@@ -79,25 +67,18 @@ class _AuthWrapperState extends State<AuthWrapper> {
                 return const Scaffold(
                   backgroundColor: Color(0xFF0A5C3A),
                   body: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: Colors.white),
-                        SizedBox(height: 16),
-                        Text('Loading...',
-                            style: TextStyle(color: Colors.white)),
-                      ],
-                    ),
+                    child: CircularProgressIndicator(color: Colors.white),
                   ),
                 );
               }
 
-              final role = roleSnapshot.data ?? 'user';
-              switch (role) {
+              switch (roleSnapshot.data ?? 'user') {
                 case 'admin':
                   return const AdminDashboard();
+                case 'company_admin':
+                  return const CompanyAdminDashboard();
                 case 'company_worker':
-                  return const WorkerDashboard(); // ← Remove const
+                  return const WorkerDashboard();
                 default:
                   return const UserDashboard();
               }
@@ -105,7 +86,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        // Not logged in
+        // Not logged in - show landing page
         return const LandingPage();
       },
     );

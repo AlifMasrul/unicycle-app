@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/unicycle_header.dart';
@@ -17,6 +20,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   String? _selectedGender;
+  String? _currentProfileImage;
+  File? _newProfileImage;
   bool _isLoading = false;
 
   final List<String> _genders = ['Male', 'Female'];
@@ -32,9 +37,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final userData = await authService.getUserData();
     
     if (userData != null) {
-      _nameController.text = userData['name'] ?? '';
-      _emailController.text = userData['email'] ?? '';
-      _selectedGender = userData['gender'];
+      setState(() {
+        _nameController.text = userData['name'] ?? '';
+        _emailController.text = userData['email'] ?? '';
+        _selectedGender = userData['gender'];
+        _currentProfileImage = userData['profile_image'];
+      });
     }
   }
 
@@ -45,6 +53,31 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 75,
+      );
+
+      if (image != null) {
+        setState(() {
+          _newProfileImage = File(image.path);
+        });
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error picking image: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   Future<void> _updateProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -53,13 +86,34 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final authService = Provider.of<AuthService>(context, listen: false);
     
     try {
+      String? profileImageUrl = _currentProfileImage;
+
+      // Upload new profile image if selected
+      if (_newProfileImage != null) {
+        final userId = authService.currentUser?.uid;
+        if (userId != null) {
+          String fileName = 'profile_images/$userId.jpg';
+          final storageRef = FirebaseStorage.instance.ref().child(fileName);
+          await storageRef.putFile(_newProfileImage!);
+          profileImageUrl = await storageRef.getDownloadURL();
+        }
+      }
+
+      // Prepare update data
+      final updateData = {
+        'name': _nameController.text.trim(),
+        'gender': _selectedGender,
+      };
+
+      if (profileImageUrl != null) {
+        updateData['profile_image'] = profileImageUrl;
+      }
+
+      // Update Firestore
       await FirebaseFirestore.instance
           .collection('users')
           .doc(authService.currentUser!.uid)
-          .update({
-        'name': _nameController.text.trim(),
-        'gender': _selectedGender,
-      });
+          .update(updateData);
 
       if (mounted) {
         setState(() => _isLoading = false);
@@ -149,6 +203,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
   }
 
+  Widget _buildPlaceholder() {
+    return Container(
+      color: Colors.white.withOpacity(0.1),
+      child: const Icon(
+        Icons.person,
+        size: 60,
+        color: Colors.white,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -156,9 +221,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       body: Column(
         children: [
           // Header
-          const SafeArea(
+          SafeArea(
             bottom: false,
-            child: UniCycleHeader(),
+            child: const UniCycleHeader(),
           ),
 
           // Content
@@ -188,6 +253,52 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           fontSize: 32,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Profile Picture
+                      GestureDetector(
+                        onTap: _pickImage,
+                        child: Container(
+                          width: 120,
+                          height: 120,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withOpacity(0.1),
+                            border: Border.all(
+                              color: Colors.white,
+                              width: 3,
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: _newProfileImage != null
+                                ? Image.file(
+                                    _newProfileImage!,
+                                    fit: BoxFit.cover,
+                                  )
+                                : _currentProfileImage != null
+                                    ? Image.network(
+                                        _currentProfileImage!,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stackTrace) {
+                                          return _buildPlaceholder();
+                                        },
+                                      )
+                                    : _buildPlaceholder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        onTap: _pickImage,
+                        child: const Text(
+                          'Tap to change photo',
+                          style: TextStyle(
+                            color: Color(0xFF2ECC71),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 24),
