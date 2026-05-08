@@ -8,7 +8,11 @@ import 'manage_rewards_page.dart';
 import 'admin_profile_page.dart';
 import 'manage_users_page.dart';
 import 'companies_page.dart';
+import 'admin_dashboard_widgets.dart';
 
+// ============================================================================
+// ADMIN DASHBOARD - Main container with bottom navigation
+// ============================================================================
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
 
@@ -48,255 +52,179 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 }
 
-// ═══════════════════════════════════════════
-// ADMIN HOME PAGE
-// ═══════════════════════════════════════════
+// ============================================================================
+// ADMIN HOME PAGE - Dashboard logic (first tab)
+// ============================================================================
 class AdminHomePage extends StatelessWidget {
   const AdminHomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final authService = Provider.of<AuthService>(context, listen: false);
+
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF0A5C3A),
-            Color(0xFF12A862),
-            Color(0xFF15C76E),
+            Color(0xFF667EEA),
+            Color(0xFF764BA2),
+            Color(0xFF667EEA),
           ],
         ),
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Title
-              const Center(
-                child: Text(
-                  'Admin Dashboard',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                  ),
-                ),
+        child: FutureBuilder<Map<String, dynamic>?>(
+          future: authService.getUserData(),
+          builder: (context, snapshot) {
+            final adminName = snapshot.data?['name'] ?? 'Admin';
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 20),
+
+                  // Welcome Card
+                  WelcomeCard(adminName: adminName),
+                  const SizedBox(height: 24),
+
+                  // Stats Row
+                  _buildStatsSection(),
+                  const SizedBox(height: 24),
+
+                  // Total Recycle Weight Card
+                  _buildRecycleWeightSection(),
+                  const SizedBox(height: 20),
+                ],
               ),
-              const SizedBox(height: 24),
-
-              // Total Users Card
-              _buildStatsCard(
-                icon: Icons.person,
-                label: 'User',
-                color: const Color(0xFF2ECC71),
-              ),
-              const SizedBox(height: 16),
-
-              // Total Recycle Weight Card
-              _buildRecycleWeightCard(),
-              const SizedBox(height: 24),
-
-              // Recent Recycle Activity
-              const Text(
-                'Recent Recycle Activity',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              _buildRecentActivity(),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildStatsCard({
-    required IconData icon,
-    required String label,
-    required Color color,
-  }) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('users').snapshots(),
-      builder: (context, snapshot) {
-        int count = 0;
-        if (snapshot.hasData) {
-          count = snapshot.data!.docs.length;
-        }
+  // ========== STATS SECTION ==========
 
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Text(
-                '$label : $count',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              Icon(icon, color: Colors.white, size: 28),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildRecycleWeightCard() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('user_bookings')
-          .where('status', isEqualTo: 'completed')
-          .snapshots(),
-      builder: (context, snapshot) {
-        double totalWeight = 0;
-        
-        if (snapshot.hasData) {
-          for (var doc in snapshot.data!.docs) {
-            final data = doc.data() as Map<String, dynamic>;
-            final rmValue = data['actual_rm_value'] ?? 0;
-            // Estimate: RM 2 = 1 point, assume 1kg = RM 10
-            // So 1 point ≈ 0.2kg
-            totalWeight += (rmValue / 10);
-          }
-        }
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2ECC71),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            'Total Recycle weight: ${totalWeight.toStringAsFixed(1)} kg',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildRecentActivity() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('user_bookings')
-          .where('status', isEqualTo: 'completed')
-          .orderBy('completed_at', descending: true)
-          .limit(5)
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          );
-        }
-
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0D6B42),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Center(
-              child: Text(
-                'No activity yet',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ),
-          );
-        }
-
-        final docs = snapshot.data!.docs;
-        return Column(
-          children: docs.map((doc) {
-            final data = doc.data() as Map<String, dynamic>;
-            final date = data['completed_at'] != null
-                ? (data['completed_at'] as Timestamp).toDate()
-                : DateTime.now();
-            final weight = ((data['actual_rm_value'] ?? 0) / 10 * 1000).toStringAsFixed(0); // in grams
-            final points = data['points_earned'] ?? 0;
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D6B42),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.1),
-                ),
-              ),
-              child: Row(
-                children: [
-                  // Date
-                  Text(
-                    '${date.day}/${date.month}/${date.year}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-
-                  // Divider
-                  Container(
-                    width: 1,
-                    height: 40,
-                    color: Colors.white.withOpacity(0.3),
-                  ),
-                  const SizedBox(width: 16),
-
-                  // Details
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Total Recycle Item: ${weight}g',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Total Point Earn: $points Points',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+  Widget _buildStatsSection() {
+    return Column(
+      children: [
+        // Total Users
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('users')
+              .where('role', isEqualTo: 'user')
+              .snapshots(),
+          builder: (context, snapshot) {
+            final count = snapshot.data?.docs.length ?? 0;
+            return StatsCard(
+              icon: Icons.people,
+              label: 'Total Users',
+              value: count.toString(),
+              color: const Color(0xFF3498DB),
             );
-          }).toList(),
+          },
+        ),
+        const SizedBox(height: 16),
+
+        // Total Workers
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('users')
+              .where('role', isEqualTo: 'worker')
+              .snapshots(),
+          builder: (context, snapshot) {
+            final count = snapshot.data?.docs.length ?? 0;
+            return StatsCard(
+              icon: Icons.work,
+              label: 'Total Workers',
+              value: count.toString(),
+              color: const Color(0xFF9B59B6),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+
+        // Total Pickups
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('user_bookings')
+              .where('status', isEqualTo: 'completed')
+              .snapshots(),
+          builder: (context, snapshot) {
+            final count = snapshot.data?.docs.length ?? 0;
+            return StatsCard(
+              icon: Icons.recycling,
+              label: 'Completed Pickups',
+              value: count.toString(),
+              color: const Color(0xFF2ECC71),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ========== RECYCLE WEIGHT SECTION ==========
+
+  Widget _buildRecycleWeightSection() {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('user_bookings')
+          .where('status', isEqualTo: 'completed')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const DashboardLoadingState();
+        }
+
+        double totalWeight = 0.0;
+        Map<String, double> breakdown = {
+          'Plastic': 0.0,
+          'Paper': 0.0,
+          'Metal': 0.0,
+          'Electronic': 0.0,
+        };
+
+        for (var doc in snapshot.data!.docs) {
+          final data = doc.data() as Map<String, dynamic>;
+
+          // Calculate from individual weight fields
+          final plasticWeight = _toDouble(data['plastic_weight']);
+          final paperWeight = _toDouble(data['paper_weight']);
+          final metalWeight = _toDouble(data['metal_weight']);
+          final electronicWeight = _toDouble(data['electronic_weight']);
+
+          breakdown['Plastic'] = (breakdown['Plastic'] ?? 0.0) + plasticWeight;
+          breakdown['Paper'] = (breakdown['Paper'] ?? 0.0) + paperWeight;
+          breakdown['Metal'] = (breakdown['Metal'] ?? 0.0) + metalWeight;
+          breakdown['Electronic'] = (breakdown['Electronic'] ?? 0.0) + electronicWeight;
+
+          totalWeight += plasticWeight + paperWeight + metalWeight + electronicWeight;
+        }
+
+        // Remove zero values
+        breakdown.removeWhere((key, value) => value == 0.0);
+
+        return RecycleWeightCard(
+          totalWeight: totalWeight,
+          breakdown: breakdown,
         );
       },
     );
+  }
+
+  // ========== HELPER ==========
+
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
   }
 }

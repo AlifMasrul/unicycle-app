@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/unicycle_header.dart';
-import '../../widgets/unicycle_bottom_nav.dart';
+import '../../theme/common_widgets.dart';
+import 'schedule_pickup_page_widgets.dart';
 
 class SchedulePickupPage extends StatefulWidget {
   const SchedulePickupPage({super.key});
@@ -14,21 +13,21 @@ class SchedulePickupPage extends StatefulWidget {
 }
 
 class _SchedulePickupPageState extends State<SchedulePickupPage> {
+  // ========== STATE VARIABLES (LOGIC) ==========
   final _formKey = GlobalKey<FormState>();
   
-  // Form fields
   TimeOfDay? _selectedTime;
   DateTime? _selectedDate;
   String? _selectedLocation;
   final Map<String, bool> _recycleItems = {
     'Plastic': false,
     'Paper': false,
+    'Metal': false,
     'Electronic': false,
   };
   
   bool _isLoading = false;
 
-  // Available locations
   final List<String> _locations = [
     'Dewan Seri Sarjana',
     'Murni',
@@ -38,6 +37,120 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
     'Library',
   ];
 
+  // Colors for recycle items
+  final Map<String, Color> _itemColors = {
+    'Plastic': Colors.red,
+    'Paper': Colors.orange,
+    'Metal': Colors.grey,
+    'Electronic': Colors.blue,
+  };
+
+  // ========== BUILD (LAYOUT ONLY) ==========
+  
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF2ECC71), Color(0xFF27AE60), Color(0xFF229954)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Header (uses widget from schedule_pickup_page_widgets.dart)
+              SchedulePickupHeader(
+                onBack: () => Navigator.pop(context),
+              ),
+              
+              // Form Content
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      // Title (uses widget from common_widgets.dart)
+                      const PageTitle(title: 'Schedule Pickup'),
+                      const SizedBox(height: 24),
+                      
+                      // Form Card (uses widget from common_widgets.dart)
+                      WhiteCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Time Picker
+                              const SectionLabel(label: 'Time'),
+                              const SizedBox(height: 8),
+                              TimePickerField(
+                                selectedTime: _selectedTime,
+                                onTap: _selectTime,
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Date Picker
+                              const SectionLabel(label: 'Date'),
+                              const SizedBox(height: 8),
+                              DatePickerField(
+                                selectedDate: _selectedDate,
+                                onTap: _selectDate,
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Location Dropdown
+                              const SectionLabel(label: 'Dropoff Location'),
+                              const SizedBox(height: 8),
+                              LocationDropdown(
+                                selectedLocation: _selectedLocation,
+                                locations: _locations,
+                                onChanged: (value) {
+                                  setState(() => _selectedLocation = value);
+                                },
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Recycle Items
+                              const SectionLabel(label: 'Items to Recycle'),
+                              const SizedBox(height: 12),
+                              ..._recycleItems.keys.map((item) {
+                                return RecycleItemCheckbox(
+                                  itemName: item,
+                                  isSelected: _recycleItems[item]!,
+                                  color: _itemColors[item]!,
+                                  onTap: () {
+                                    setState(() {
+                                      _recycleItems[item] = !_recycleItems[item]!;
+                                    });
+                                  },
+                                );
+                              }),
+                              const SizedBox(height: 30),
+
+                              // Submit Button
+                              ScheduleSubmitButton(
+                                isLoading: _isLoading,
+                                onPressed: _schedulePickup,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ========== LOGIC FUNCTIONS (NO UI) ==========
+
   Future<void> _selectTime() async {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
@@ -46,7 +159,7 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF2E7D32),
+              primary: Color(0xFF2ECC71),
             ),
           ),
           child: child!,
@@ -68,7 +181,7 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF2E7D32),
+              primary: Color(0xFF2ECC71),
             ),
           ),
           child: child!,
@@ -81,17 +194,21 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
   }
 
   Future<void> _schedulePickup() async {
-    if (!_formKey.currentState!.validate()) return;
-    
-    // Check if at least one item is selected
+    // Validation
+    if (_selectedTime == null) {
+      _showError('Please select a time');
+      return;
+    }
+    if (_selectedDate == null) {
+      _showError('Please select a date');
+      return;
+    }
+    if (_selectedLocation == null) {
+      _showError('Please select a location');
+      return;
+    }
     if (!_recycleItems.values.any((selected) => selected)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select at least one recycle item'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _showError('Please select at least one item to recycle');
       return;
     }
 
@@ -104,11 +221,19 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
         .toList();
 
     try {
-      // Create booking
+      // Create booking in Firestore
       await FirebaseFirestore.instance.collection('user_bookings').add({
         'user_id': authService.currentUser!.uid,
-        'date': _selectedDate,
-        'time': '${_selectedTime!.hour}:${_selectedTime!.minute.toString().padLeft(2, '0')}',
+        'date': Timestamp.fromDate(_selectedDate!),
+        'time': Timestamp.fromDate(
+          DateTime(
+            _selectedDate!.year,
+            _selectedDate!.month,
+            _selectedDate!.day,
+            _selectedTime!.hour,
+            _selectedTime!.minute,
+          ),
+        ),
         'dropoff_point_name': _selectedLocation,
         'items_to_recycle': selectedItems,
         'status': 'pending',
@@ -118,10 +243,19 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Pickup scheduled successfully!'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Expanded(child: Text('Pickup scheduled successfully!')),
+              ],
+            ),
+            backgroundColor: const Color(0xFF2ECC71),
             behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
         Navigator.pop(context);
@@ -129,278 +263,20 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _showError('Error: $e');
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // Header
-          const SafeArea(
-            bottom: false,
-            child: UniCycleHeader(),
-          ),
-
-          // Content
-          Expanded(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0A5C3A),
-                    Color(0xFF12A862),
-                    Color(0xFF15C76E),
-                  ],
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      // Title
-                      const Text(
-                        'Schedule Pickup',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Form Card
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D6B42),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.1),
-                          ),
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Time
-                              const Text(
-                                'Time',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              GestureDetector(
-                                onTap: _selectTime,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        _selectedTime != null
-                                            ? _selectedTime!.format(context)
-                                            : '9 a.m',
-                                        style: TextStyle(
-                                          color: _selectedTime != null
-                                              ? Colors.black87
-                                              : Colors.grey[400],
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      const Icon(Icons.access_time, color: Colors.grey),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Date
-                              const Text(
-                                'Date',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              GestureDetector(
-                                onTap: _selectDate,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        _selectedDate != null
-                                            ? DateFormat('dd/MM/yyyy').format(_selectedDate!)
-                                            : '21/1/2025',
-                                        style: TextStyle(
-                                          color: _selectedDate != null
-                                              ? Colors.black87
-                                              : Colors.grey[400],
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      const Icon(Icons.calendar_today, color: Colors.grey),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Drop off Location
-                              const Text(
-                                'Drop off Location',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String>(
-                                    value: _selectedLocation,
-                                    hint: Text(
-                                      'Dewan Seri Sarjana',
-                                      style: TextStyle(color: Colors.grey[400]),
-                                    ),
-                                    isExpanded: true,
-                                    icon: const Icon(Icons.arrow_drop_down),
-                                    items: _locations.map((String location) {
-                                      return DropdownMenuItem<String>(
-                                        value: location,
-                                        child: Text(location),
-                                      );
-                                    }).toList(),
-                                    onChanged: (String? newValue) {
-                                      setState(() => _selectedLocation = newValue);
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-
-                              // Recycle Items
-                              const Text(
-                                'Recycle Items:',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-
-                              ..._recycleItems.keys.map((item) {
-                                return CheckboxListTile(
-                                  title: Text(
-                                    item,
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                  value: _recycleItems[item],
-                                  onChanged: (bool? value) {
-                                    setState(() => _recycleItems[item] = value ?? false);
-                                  },
-                                  activeColor: const Color(0xFF2ECC71),
-                                  checkColor: Colors.white,
-                                  controlAffinity: ListTileControlAffinity.leading,
-                                  contentPadding: EdgeInsets.zero,
-                                );
-                              }),
-
-                              const SizedBox(height: 24),
-
-                              // Schedule Pickup Button
-                              SizedBox(
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: _isLoading ? null : _schedulePickup,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF2ECC71),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: _isLoading
-                                      ? const SizedBox(
-                                          height: 22,
-                                          width: 22,
-                                          child: CircularProgressIndicator(
-                                            color: Colors.white,
-                                            strokeWidth: 2.5,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Schedule Pickup',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: UniCycleBottomNav(
-        currentIndex: 0,
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pop(context);
-          }
-        },
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: const Color(0xFFE74C3C),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
       ),
     );
   }

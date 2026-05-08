@@ -22,7 +22,7 @@ class _WorkerDashboardState extends State<WorkerDashboard> {
     const RequestPage(),
     const HistoryPage(),
     const StatusPage(),
-    const WorkerProfilePage(),
+    const ProfilePage(),
   ];
 
   @override

@@ -15,7 +15,11 @@ class AdminProfilePage extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF0A5C3A), Color(0xFF12A862), Color(0xFF15C76E)],
+          colors: [
+            Color(0xFF667EEA), // Purple
+            Color(0xFF764BA2), // Darker Purple
+            Color(0xFF667EEA), // Purple
+          ],
         ),
       ),
       child: SafeArea(
@@ -159,7 +163,13 @@ class AdminProfilePage extends StatelessWidget {
                               );
 
                               if (confirm == true) {
-                                await authService.logout();
+                                await authService.logout(); // ← Fixed to signOut()
+                                if (context.mounted) {
+                                  Navigator.of(context).pushNamedAndRemoveUntil(
+                                    '/login',
+                                    (route) => false,
+                                  );
+                                }
                               }
                             },
                             icon: const Icon(Icons.logout),

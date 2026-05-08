@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../services/auth_service.dart';
 import 'edit_profile_page.dart';
+import 'profile_page_widgets.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
@@ -17,7 +18,7 @@ class ProfilePage extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF0A5C3A), Color(0xFF12A862), Color(0xFF15C76E)],
+          colors: [Color(0xFF2ECC71), Color(0xFF27AE60), Color(0xFF229954)],
         ),
       ),
       child: SafeArea(
@@ -25,24 +26,30 @@ class ProfilePage extends StatelessWidget {
           stream: authService.getUserStream(),
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
-              return const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              );
+              return const ProfileLoadingState();
             }
 
             final userData = snapshot.data!.data() as Map<String, dynamic>?;
+            
+            // Extract user data
             final name = userData?['name'] ?? 'User';
             final email = userData?['email'] ?? '';
-            final phone = userData?['phone'] ?? '+60195919362';
+            final phone = userData?['phone'] ?? 'Not set';
+            final points = userData?['points'] ?? 0;
             final totalRecycle = userData?['total_items_recycled'] ?? 0;
             final createdAt = userData?['created_at'] as Timestamp?;
             final profileImageUrl = userData?['profile_image'] as String?;
             final gender = userData?['gender'] as String?;
 
-            String memberSince = 'DD-MM-YYYY';
+            // Format member since date
+            String memberSince = 'N/A';
             if (createdAt != null) {
-              final date = createdAt.toDate();
-              memberSince = DateFormat('dd-MM-yyyy').format(date);
+              try {
+                final date = createdAt.toDate();
+                memberSince = DateFormat('dd MMM yyyy').format(date);
+              } catch (e) {
+                memberSince = 'N/A';
+              }
             }
 
             return SingleChildScrollView(
@@ -51,272 +58,139 @@ class ProfilePage extends StatelessWidget {
                 children: [
                   const SizedBox(height: 20),
 
-                  // Profile Card
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D6B42),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.1),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        // Profile Picture
-                        Stack(
-                          children: [
-                            CircleAvatar(
-                              radius: 50,
-                              backgroundColor: Colors.orange,
-                              backgroundImage: profileImageUrl != null
-                                  ? NetworkImage(profileImageUrl)
-                                  : null,
-                              child: profileImageUrl == null
-                                  ? const Icon(
-                                      Icons.person,
-                                      size: 50,
-                                      color: Colors.white,
-                                    )
-                                  : null,
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: GestureDetector(
-                                onTap: () {
-                                  // Navigate to edit profile page
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const EditProfilePage(),
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF2ECC71),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.camera_alt,
-                                    size: 16,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Name with Gender Icon
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (gender != null) ...[
-                              Icon(
-                                gender == 'Male' ? Icons.male : Icons.female,
-                                color: gender == 'Male' 
-                                    ? Colors.blue[300] 
-                                    : Colors.pink[300],
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Flexible(
-                              child: Text(
-                                name,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Email
-                        Text(
-                          email,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-
-                        // Phone
-                        Text(
-                          phone,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Member Since
-                        Text(
-                          'MEMBER SINCE $memberSince',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                      ],
-                    ),
+                  // Profile Header Card
+                  ProfileHeaderCard(
+                    name: name,
+                    email: email,
+                    profileImageUrl: profileImageUrl,
+                    onEditProfile: () => _navigateToEditProfile(context),
                   ),
-
                   const SizedBox(height: 20),
 
                   // Stats Card
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D6B42),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.1),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        // Recycle Icon
-                        const Icon(
-                          Icons.recycling,
-                          size: 50,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Label
-                        const Text(
-                          'TOTAL RECYCLE',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Pickup',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Count
-                        Text(
-                          '$totalRecycle',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 48,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Buttons Row
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const EditProfilePage(),
-                                    ),
-                                  );
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF2196F3),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'EDIT PROFILE',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () async {
-                                  final confirm = await showDialog<bool>(
-                                    context: context,
-                                    builder: (context) => AlertDialog(
-                                      title: const Text('Logout'),
-                                      content: const Text(
-                                        'Are you sure you want to logout?',
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(context, false),
-                                          child: const Text('Cancel'),
-                                        ),
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(context, true),
-                                          child: const Text(
-                                            'Logout',
-                                            style: TextStyle(color: Colors.red),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-
-                                  if (confirm == true) {
-                                    await authService.logout();
-                                  }
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFE53935),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'SIGN OUT',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  StatsCard(
+                    points: points,
+                    totalRecycled: totalRecycle,
                   ),
+                  const SizedBox(height: 20),
+
+                  // Personal Info Card
+                  InfoCard(
+                    phone: phone,
+                    gender: gender,
+                    memberSince: memberSince,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Action Buttons
+                  _buildActionButtons(context, authService),
+                  
+                  const SizedBox(height: 20),
                 ],
               ),
             );
           },
         ),
+      ),
+    );
+  }
+
+  // ========== UI BUILDING ==========
+
+  Widget _buildActionButtons(BuildContext context, AuthService authService) {
+    return Column(
+      children: [
+        // Edit Profile Button
+        ActionButton(
+          icon: Icons.edit,
+          label: 'Edit Profile',
+          color: const Color(0xFF3498DB),
+          onTap: () => _navigateToEditProfile(context),
+        ),
+
+        // Logout Button
+        ActionButton(
+          icon: Icons.logout,
+          label: 'Logout',
+          color: const Color(0xFFE74C3C),
+          isDestructive: true,
+          onTap: () => _showLogoutDialog(context, authService),
+        ),
+      ],
+    );
+  }
+
+  // ========== NAVIGATION ==========
+
+  void _navigateToEditProfile(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const EditProfilePage(),
+      ),
+    );
+  }
+
+  // ========== LOGOUT ==========
+
+  void _showLogoutDialog(BuildContext context, AuthService authService) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.logout, color: Color(0xFFE74C3C)),
+            SizedBox(width: 12),
+            Text('Logout'),
+          ],
+        ),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context); // Close dialog
+              
+              try {
+                await authService.logout(); // ← Changed back to signOut()
+                
+                if (context.mounted) {
+                  // Navigate to login and remove all previous routes
+                  Navigator.of(context).pushNamedAndRemoveUntil(
+                    '/login',
+                    (route) => false,
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Logout failed: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE74C3C),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text('Logout'),
+          ),
+        ],
       ),
     );
   }

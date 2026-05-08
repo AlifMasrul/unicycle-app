@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'manage_users_widgets.dart';
 
 class ManageUsersPage extends StatefulWidget {
   const ManageUsersPage({super.key});
@@ -9,6 +10,7 @@ class ManageUsersPage extends StatefulWidget {
 }
 
 class _ManageUsersPageState extends State<ManageUsersPage> {
+  // ========== STATE VARIABLES ==========
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -18,30 +20,160 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
     super.dispose();
   }
 
-  Future<void> _toggleUserStatus(String userId, String userName, bool isActive) async {
+  // ========== BUILD ==========
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF667EEA), // Purple
+            Color(0xFF764BA2), // Darker Purple
+            Color(0xFF667EEA), // Purple
+          ],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // Title
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'Manage Users',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+
+            // Search Bar
+            UserSearchBar(
+              controller: _searchController,
+              onChanged: (value) {
+                setState(() => _searchQuery = value.toLowerCase());
+              },
+            ),
+
+            // Users List
+            Expanded(
+              child: _buildUsersList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ========== USERS LIST ==========
+
+  Widget _buildUsersList() {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .where('role', isEqualTo: 'user')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const UsersLoadingState();
+        }
+
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return const EmptyUsersState();
+        }
+
+        // Filter by search query
+        final users = snapshot.data!.docs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          final name = (data['name'] ?? '').toString().toLowerCase();
+          final email = (data['email'] ?? '').toString().toLowerCase();
+          return name.contains(_searchQuery) || email.contains(_searchQuery);
+        }).toList();
+
+        if (users.isEmpty) {
+          return const EmptyUsersState();
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: users.length,
+          itemBuilder: (context, index) {
+            final doc = users[index];
+            final data = doc.data() as Map<String, dynamic>;
+
+            return UserCard(
+              name: data['name'] ?? 'Unknown User',
+              email: data['email'] ?? 'No email',
+              points: data['points'] ?? 0,
+              totalRecycled: data['total_items_recycled'] ?? 0,
+              isActive: (data['status'] ?? 'active') == 'active',
+              onToggleStatus: () => _toggleUserStatus(
+                doc.id,
+                data['name'] ?? 'Unknown User',
+                (data['status'] ?? 'active') == 'active',
+              ),
+              onViewDetails: () => _showUserDetails(doc.id, data), // ← Connected!
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ========== TOGGLE USER STATUS ==========
+
+  Future<void> _toggleUserStatus(
+    String userId,
+    String userName,
+    bool isActive,
+  ) async {
     final action = isActive ? 'block' : 'unblock';
     final newStatus = isActive ? 'blocked' : 'active';
 
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('${action.toUpperCase()} User'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              isActive ? Icons.block : Icons.check_circle,
+              color: isActive ? Colors.red : const Color(0xFF2ECC71),
+            ),
+            const SizedBox(width: 12),
+            Text('${action[0].toUpperCase()}${action.substring(1)} User'),
+          ],
+        ),
         content: Text(
           'Are you sure you want to $action "$userName"?',
+          style: const TextStyle(fontSize: 16),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
             child: Text(
-              action.toUpperCase(),
-              style: TextStyle(
-                color: isActive ? Colors.red : Colors.green,
+              'Cancel',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isActive ? Colors.red : const Color(0xFF2ECC71),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
+            child: Text(action[0].toUpperCase() + action.substring(1)),
           ),
         ],
       ),
@@ -57,8 +189,14 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ User ${action}ed successfully!'),
-              backgroundColor: Colors.green,
+              content: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.white),
+                  const SizedBox(width: 12),
+                  Text('User ${action}ed successfully!'),
+                ],
+              ),
+              backgroundColor: const Color(0xFF2ECC71),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -77,269 +215,14 @@ class _ManageUsersPageState extends State<ManageUsersPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0A5C3A),
-            Color(0xFF12A862),
-            Color(0xFF15C76E),
-          ],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            // Title
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: Text(
-                'Manage User',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+  // ========== SHOW USER DETAILS ==========
 
-            // Search Bar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value.toLowerCase()),
-                style: const TextStyle(color: Colors.black87),
-                decoration: InputDecoration(
-                  hintText: 'Search User',
-                  hintStyle: TextStyle(color: Colors.grey[600]),
-                  filled: true,
-                  fillColor: const Color(0xFF2ECC71),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                  suffixIcon: const Icon(Icons.search, color: Colors.black54),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Users List
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .where('role', isEqualTo: 'user') // Only show regular users
-                    .orderBy('created_at', descending: true)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
-                    );
-                  }
-
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No users found',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 16,
-                        ),
-                      ),
-                    );
-                  }
-
-                  var users = snapshot.data!.docs;
-
-                  // Filter by search query
-                  if (_searchQuery.isNotEmpty) {
-                    users = users.where((doc) {
-                      final data = doc.data() as Map<String, dynamic>;
-                      final name = (data['name'] ?? '').toString().toLowerCase();
-                      final email = (data['email'] ?? '').toString().toLowerCase();
-                      return name.contains(_searchQuery) || 
-                             email.contains(_searchQuery);
-                    }).toList();
-                  }
-
-                  if (users.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No users found',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: users.length,
-                    itemBuilder: (context, index) {
-                      final doc = users[index];
-                      final data = doc.data() as Map<String, dynamic>;
-                      final userId = doc.id;
-                      final name = data['name'] ?? 'Unknown User';
-                      final email = data['email'] ?? '';
-                      final status = data['status'] ?? 'active';
-                      final isActive = status == 'active';
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.1),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            // User Info
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black87,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    email,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Colors.grey[600],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Status Badge
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isActive 
-                                          ? Colors.green.withOpacity(0.1)
-                                          : Colors.red.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      'Status',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: Colors.grey[600],
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    isActive ? 'Active' : 'Blocked',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: isActive ? Colors.green : Colors.red,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-
-                            // Action Buttons
-                            Column(
-                              children: [
-                                // Unblock Button
-                                if (!isActive)
-                                  ElevatedButton(
-                                    onPressed: () => _toggleUserStatus(
-                                      userId,
-                                      name,
-                                      isActive,
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF2ECC71),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 8,
-                                      ),
-                                      minimumSize: const Size(80, 36),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Unblock',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                
-                                // Block Button
-                                if (isActive)
-                                  ElevatedButton(
-                                    onPressed: () => _toggleUserStatus(
-                                      userId,
-                                      name,
-                                      isActive,
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFE53935),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 8,
-                                      ),
-                                      minimumSize: const Size(80, 36),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Block',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+  void _showUserDetails(String userId, Map<String, dynamic> userData) {
+    showDialog(
+      context: context,
+      builder: (context) => UserDetailsDialog(
+        userId: userId,
+        userData: userData,
       ),
     );
   }

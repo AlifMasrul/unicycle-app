@@ -3,17 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../widgets/unicycle_header.dart';
-import '../../widgets/admin_bottom_nav.dart';
+import 'edit_voucher_widgets.dart';
 
 class EditVoucherPage extends StatefulWidget {
   final String voucherId;
-  final Map<String, dynamic> voucherData;
 
   const EditVoucherPage({
     super.key,
-    required this.voucherId,
-    required this.voucherData,
+    required this.voucherId, required String voucherName,
   });
 
   @override
@@ -21,23 +18,22 @@ class EditVoucherPage extends StatefulWidget {
 }
 
 class _EditVoucherPageState extends State<EditVoucherPage> {
+  // ========== STATE VARIABLES ==========
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _pointsController = TextEditingController();
-  
+  final _stockController = TextEditingController();
+
   File? _selectedImage;
   String? _currentImageUrl;
-  bool _isLoading = false;
+  bool _isLoading = true;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    // Load existing data
-    _nameController.text = widget.voucherData['title'] ?? '';
-    _descriptionController.text = widget.voucherData['description'] ?? '';
-    _pointsController.text = (widget.voucherData['points_required'] ?? '').toString();
-    _currentImageUrl = widget.voucherData['image_url'];
+    _loadVoucherData();
   }
 
   @override
@@ -45,8 +41,196 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
     _nameController.dispose();
     _descriptionController.dispose();
     _pointsController.dispose();
+    _stockController.dispose();
     super.dispose();
   }
+
+  // ========== LOAD VOUCHER DATA ==========
+
+  Future<void> _loadVoucherData() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('vouchers')
+          .doc(widget.voucherId)
+          .get();
+
+      if (doc.exists) {
+        final data = doc.data()!;
+        setState(() {
+          _nameController.text = data['title'] ?? '';
+          _descriptionController.text = data['description'] ?? '';
+          _pointsController.text = (data['points_required'] ?? 0).toString();
+          _stockController.text = (data['stock_quantity'] ?? 0).toString();
+          _currentImageUrl = data['image_url'];
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading voucher: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    }
+  }
+
+  // ========== BUILD ==========
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF667EEA), // Purple
+              Color(0xFF764BA2), // Darker Purple
+              Color(0xFF667EEA), // Purple
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Header
+              EditVoucherHeader(
+                onBack: () => Navigator.pop(context),
+              ),
+
+              // Content
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      )
+                    : SingleChildScrollView(
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 20),
+
+                              // Image Picker
+                              VoucherImagePicker(
+                                currentImageUrl: _currentImageUrl,
+                                selectedImage: _selectedImage,
+                                onPickImage: _pickImage,
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Input Fields Card
+                              Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 20),
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.1),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  children: [
+                                    // Name Field
+                                    VoucherInputField(
+                                      label: 'Reward Name',
+                                      icon: Icons.card_giftcard,
+                                      controller: _nameController,
+                                      validator: (value) {
+                                        if (value == null || value.isEmpty) {
+                                          return 'Please enter reward name';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: 20),
+
+                                    // Description Field
+                                    VoucherInputField(
+                                      label: 'Description',
+                                      icon: Icons.description,
+                                      controller: _descriptionController,
+                                      maxLines: 3,
+                                      validator: (value) {
+                                        if (value == null || value.isEmpty) {
+                                          return 'Please enter description';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: 20),
+
+                                    // Points Field
+                                    VoucherInputField(
+                                      label: 'Points Required',
+                                      icon: Icons.stars,
+                                      controller: _pointsController,
+                                      keyboardType: TextInputType.number,
+                                      validator: (value) {
+                                        if (value == null || value.isEmpty) {
+                                          return 'Please enter points required';
+                                        }
+                                        if (int.tryParse(value) == null) {
+                                          return 'Please enter a valid number';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: 20),
+
+                                    // Stock Field
+                                    VoucherInputField(
+                                      label: 'Stock Quantity',
+                                      icon: Icons.inventory,
+                                      controller: _stockController,
+                                      keyboardType: TextInputType.number,
+                                      validator: (value) {
+                                        if (value == null || value.isEmpty) {
+                                          return 'Please enter stock quantity';
+                                        }
+                                        if (int.tryParse(value) == null) {
+                                          return 'Please enter a valid number';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 30),
+
+                              // Save Button
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                child: SaveVoucherButton(
+                                  onPressed: _updateVoucher,
+                                  isLoading: _isSaving,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ========== IMAGE PICKER ==========
 
   Future<void> _pickImage() async {
     try {
@@ -64,39 +248,44 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
         });
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error picking image: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error picking image: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
+
+  // ========== UPDATE VOUCHER ==========
 
   Future<void> _updateVoucher() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() => _isSaving = true);
 
     try {
       String? imageUrl = _currentImageUrl;
-      
-      // Upload new image if one was selected
+
+      // Upload new image if selected
       if (_selectedImage != null) {
         String fileName = 'vouchers/${DateTime.now().millisecondsSinceEpoch}.jpg';
         final storageRef = FirebaseStorage.instance.ref().child(fileName);
         await storageRef.putFile(_selectedImage!);
         imageUrl = await storageRef.getDownloadURL();
       }
-      
+
       // Update voucher in Firestore
       await FirebaseFirestore.instance
           .collection('vouchers')
           .doc(widget.voucherId)
           .update({
-        'title': _nameController.text.trim(),
+        'name': _nameController.text.trim(),
         'description': _descriptionController.text.trim(),
         'points_required': int.parse(_pointsController.text.trim()),
+        'stock_quantity': int.parse(_stockController.text.trim()),
         'image_url': imageUrl,
         'updated_at': FieldValue.serverTimestamp(),
       });
@@ -104,378 +293,32 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ Voucher updated successfully!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Text('Reward updated successfully!'),
+              ],
+            ),
+            backgroundColor: Color(0xFF2ECC71),
           ),
         );
+
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text('Error updating reward: $e'),
             backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
-  }
-
-  Future<void> _cancelWithConfirmation() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel'),
-        content: const Text(
-          'Are you sure you want to cancel?\nAll changes will be lost.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('No, Continue Editing'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Yes, Cancel',
-              style: TextStyle(color: Colors.red),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true && mounted) {
-      Navigator.pop(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // Header
-          SafeArea(
-            bottom: false,
-            child: const UniCycleHeader(),
-          ),
-
-          // Content
-          Expanded(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0A5C3A),
-                    Color(0xFF12A862),
-                    Color(0xFF15C76E),
-                  ],
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      // Title
-                      const Text(
-                        'Edit Reward',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Form Card
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D6B42),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.1),
-                          ),
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Image Picker
-                              const Text(
-                                'Reward Image (Optional)',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              GestureDetector(
-                                onTap: _pickImage,
-                                child: Container(
-                                  height: 150,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: Colors.white.withOpacity(0.3),
-                                      style: BorderStyle.solid,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: _selectedImage != null
-                                      ? ClipRRect(
-                                          borderRadius: BorderRadius.circular(6),
-                                          child: Image.file(
-                                            _selectedImage!,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        )
-                                      : _currentImageUrl != null
-                                          ? ClipRRect(
-                                              borderRadius: BorderRadius.circular(6),
-                                              child: Image.network(
-                                                _currentImageUrl!,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (context, error, stackTrace) {
-                                                  return Column(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
-                                                    children: const [
-                                                      Icon(
-                                                        Icons.add_photo_alternate,
-                                                        size: 50,
-                                                        color: Colors.white70,
-                                                      ),
-                                                      SizedBox(height: 8),
-                                                      Text(
-                                                        'Tap to change image',
-                                                        style: TextStyle(
-                                                          color: Colors.white70,
-                                                          fontSize: 14,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  );
-                                                },
-                                              ),
-                                            )
-                                          : Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: const [
-                                                Icon(
-                                                  Icons.add_photo_alternate,
-                                                  size: 50,
-                                                  color: Colors.white70,
-                                                ),
-                                                SizedBox(height: 8),
-                                                Text(
-                                                  'Tap to select image',
-                                                  style: TextStyle(
-                                                    color: Colors.white70,
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Reward Name
-                              const Text(
-                                'Reward Name',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _nameController,
-                                style: const TextStyle(color: Colors.black87),
-                                decoration: InputDecoration(
-                                  hintText: 'Reward Name',
-                                  hintStyle: TextStyle(color: Colors.grey[400]),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                                validator: (v) => v == null || v.isEmpty
-                                    ? 'Please enter reward name'
-                                    : null,
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Reward Description
-                              const Text(
-                                'Reward Description',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _descriptionController,
-                                maxLines: 3,
-                                style: const TextStyle(color: Colors.black87),
-                                decoration: InputDecoration(
-                                  hintText: 'Description',
-                                  hintStyle: TextStyle(color: Colors.grey[400]),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                                validator: (v) => v == null || v.isEmpty
-                                    ? 'Please enter description'
-                                    : null,
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Points
-                              const Text(
-                                'Points',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _pointsController,
-                                keyboardType: TextInputType.number,
-                                style: const TextStyle(color: Colors.black87),
-                                decoration: InputDecoration(
-                                  hintText: 'Points',
-                                  hintStyle: TextStyle(color: Colors.grey[400]),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                                validator: (v) {
-                                  if (v == null || v.isEmpty) {
-                                    return 'Please enter points required';
-                                  }
-                                  if (int.tryParse(v) == null) {
-                                    return 'Please enter a valid number';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 24),
-
-                              // Update Button
-                              SizedBox(
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: _isLoading ? null : _updateVoucher,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF2ECC71),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: _isLoading
-                                      ? const SizedBox(
-                                          height: 22,
-                                          width: 22,
-                                          child: CircularProgressIndicator(
-                                            color: Colors.white,
-                                            strokeWidth: 2.5,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Update',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Cancel Button
-                              SizedBox(
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: _isLoading ? null : _cancelWithConfirmation,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFE53935),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'CANCEL',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: AdminBottomNav(
-        currentIndex: 3,
-        onTap: (index) {
-          if (index == 3) {
-            Navigator.pop(context);
-          }
-        },
-      ),
-    );
   }
 }

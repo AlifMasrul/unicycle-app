@@ -5,8 +5,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/unicycle_header.dart';
-import '../../widgets/unicycle_bottom_nav.dart';
+import 'edit_profile_widgets.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -16,21 +15,32 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
+  // ========== STATE VARIABLES ==========
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  String? _selectedGender;
+  final _phoneController = TextEditingController();
+  
+  String? _selectedGender; // ← Can be null for new users!
   String? _currentProfileImage;
   File? _newProfileImage;
   bool _isLoading = false;
-
-  final List<String> _genders = ['Male', 'Female'];
 
   @override
   void initState() {
     super.initState();
     _loadUserData();
   }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  // ========== LOAD USER DATA ==========
 
   Future<void> _loadUserData() async {
     final authService = Provider.of<AuthService>(context, listen: false);
@@ -40,18 +50,138 @@ class _EditProfilePageState extends State<EditProfilePage> {
       setState(() {
         _nameController.text = userData['name'] ?? '';
         _emailController.text = userData['email'] ?? '';
-        _selectedGender = userData['gender'];
+        _phoneController.text = userData['phone'] ?? '';
+        _selectedGender = userData['gender']; // ← Can be null!
         _currentProfileImage = userData['profile_image'];
       });
     }
   }
 
+  // ========== BUILD ==========
+
   @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF2ECC71), Color(0xFF27AE60), Color(0xFF229954)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Header
+              EditProfileHeader(
+                onBack: () => Navigator.pop(context),
+              ),
+
+              // Content
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 20),
+
+                        // Profile Picture Picker
+                        ProfilePicturePicker(
+                          currentImageUrl: _currentProfileImage,
+                          newImage: _newProfileImage,
+                          onPickImage: _pickImage,
+                        ),
+                        const SizedBox(height: 30),
+
+                        // Input Fields Card
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.1),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              // Name Field
+                              ProfileInputField(
+                                label: 'Full Name',
+                                icon: Icons.person,
+                                controller: _nameController,
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Please enter your name';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Email Field (Read-only)
+                              ProfileInputField(
+                                label: 'Email',
+                                icon: Icons.email,
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                readOnly: true,
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Phone Field
+                              ProfileInputField(
+                                label: 'Phone Number',
+                                icon: Icons.phone,
+                                controller: _phoneController,
+                                keyboardType: TextInputType.phone,
+                                validator: (value) {
+                                  if (value != null && value.isNotEmpty) {
+                                    if (!RegExp(r'^\+?[0-9]{10,15}$').hasMatch(value)) {
+                                      return 'Please enter a valid phone number';
+                                    }
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Gender Selector
+                              GenderSelector(
+                                selectedGender: _selectedGender,
+                                onChanged: (gender) {
+                                  setState(() => _selectedGender = gender);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 30),
+
+                        // Save Button
+                        SaveButton(
+                          onPressed: _updateProfile,
+                          isLoading: _isLoading,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
+
+  // ========== IMAGE PICKER ==========
 
   Future<void> _pickImage() async {
     try {
@@ -69,14 +199,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
         });
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error picking image: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error picking image: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
+
+  // ========== UPDATE PROFILE ==========
 
   Future<void> _updateProfile() async {
     if (!_formKey.currentState!.validate()) return;
@@ -99,423 +233,60 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
       }
 
-      // Prepare update data
-      final updateData = {
-        'name': _nameController.text.trim(),
-        'gender': _selectedGender,
-      };
+      // Update user data in Firestore
+      final userId = authService.currentUser?.uid;
+      if (userId != null) {
+        final updateData = {
+          'name': _nameController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'updated_at': FieldValue.serverTimestamp(),
+        };
 
-      if (profileImageUrl != null) {
-        updateData['profile_image'] = profileImageUrl;
+        // Only update gender if it's selected (not null)
+        if (_selectedGender != null) {
+          updateData['gender'] = _selectedGender as Object;
+        }
+
+        // Only update profile image if changed
+        if (profileImageUrl != null) {
+          updateData['profile_image'] = profileImageUrl;
+        }
+
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userId)
+            .update(updateData);
       }
 
-      // Update Firestore
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(authService.currentUser!.uid)
-          .update(updateData);
-
       if (mounted) {
-        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ Profile updated successfully!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Text('Profile updated successfully!'),
+              ],
+            ),
+            backgroundColor: Color(0xFF2ECC71),
           ),
         );
+        
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text('Error updating profile: $e'),
             backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }
-    }
-  }
-
-  Future<void> _deleteAccount() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Account'),
-        content: const Text(
-          'Are you sure you want to delete your account? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: Colors.red),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      setState(() => _isLoading = true);
-      
-      try {
-        final authService = Provider.of<AuthService>(context, listen: false);
-        
-        // Delete user data from Firestore
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(authService.currentUser!.uid)
-            .delete();
-        
-        // Delete user from Firebase Auth
-        await authService.currentUser!.delete();
-        
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Account deleted successfully'),
-              backgroundColor: Colors.green,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() => _isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error: $e'),
-              backgroundColor: Colors.red,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
-  }
-
-  Widget _buildPlaceholder() {
-    return Container(
-      color: Colors.white.withOpacity(0.1),
-      child: const Icon(
-        Icons.person,
-        size: 60,
-        color: Colors.white,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // Header
-          SafeArea(
-            bottom: false,
-            child: const UniCycleHeader(),
-          ),
-
-          // Content
-          Expanded(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0A5C3A),
-                    Color(0xFF12A862),
-                    Color(0xFF15C76E),
-                  ],
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      // Title
-                      const Text(
-                        'Edit Profile',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Profile Picture
-                      GestureDetector(
-                        onTap: _pickImage,
-                        child: Container(
-                          width: 120,
-                          height: 120,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.1),
-                            border: Border.all(
-                              color: Colors.white,
-                              width: 3,
-                            ),
-                          ),
-                          child: ClipOval(
-                            child: _newProfileImage != null
-                                ? Image.file(
-                                    _newProfileImage!,
-                                    fit: BoxFit.cover,
-                                  )
-                                : _currentProfileImage != null
-                                    ? Image.network(
-                                        _currentProfileImage!,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) {
-                                          return _buildPlaceholder();
-                                        },
-                                      )
-                                    : _buildPlaceholder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      GestureDetector(
-                        onTap: _pickImage,
-                        child: const Text(
-                          'Tap to change photo',
-                          style: TextStyle(
-                            color: Color(0xFF2ECC71),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Form Card
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D6B42),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.1),
-                          ),
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Fullname
-                              const Text(
-                                'Fullname',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _nameController,
-                                style: const TextStyle(color: Colors.black87),
-                                decoration: InputDecoration(
-                                  hintText: 'Muhammad Alif Bin Masrul Nizam',
-                                  hintStyle: TextStyle(color: Colors.grey[400]),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                                validator: (v) => v == null || v.isEmpty
-                                    ? 'Please enter your full name'
-                                    : null,
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Gender (Optional)
-                              const Text(
-                                'Gender (Optional)',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String>(
-                                    value: _selectedGender,
-                                    hint: Text(
-                                      'Select Gender',
-                                      style: TextStyle(color: Colors.grey[400]),
-                                    ),
-                                    isExpanded: true,
-                                    icon: const Icon(Icons.arrow_drop_down),
-                                    items: _genders.map((String gender) {
-                                      return DropdownMenuItem<String>(
-                                        value: gender,
-                                        child: Text(gender),
-                                      );
-                                    }).toList(),
-                                    onChanged: (String? newValue) {
-                                      setState(() => _selectedGender = newValue);
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Email (Read-only)
-                              const Text(
-                                'Email',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _emailController,
-                                enabled: false,
-                                style: const TextStyle(color: Colors.black54),
-                                decoration: InputDecoration(
-                                  filled: true,
-                                  fillColor: Colors.grey[300],
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-
-                              // Submit Button
-                              SizedBox(
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: _isLoading ? null : _updateProfile,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF2ECC71),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: _isLoading
-                                      ? const SizedBox(
-                                          height: 22,
-                                          width: 22,
-                                          child: CircularProgressIndicator(
-                                            color: Colors.white,
-                                            strokeWidth: 2.5,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Submit',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Cancel Button
-                              SizedBox(
-                                height: 50,
-                                child: OutlinedButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: const BorderSide(color: Colors.white),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'CANCEL',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Delete Account Button
-                              SizedBox(
-                                height: 50,
-                                child: OutlinedButton(
-                                  onPressed: _isLoading ? null : _deleteAccount,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.red[300],
-                                    side: BorderSide(color: Colors.red[300]!),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'DELETE ACCOUNT',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: UniCycleBottomNav(
-        currentIndex: 3,
-        onTap: (index) {
-          if (index == 3) {
-            Navigator.pop(context);
-          }
-        },
-      ),
-    );
   }
 }

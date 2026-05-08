@@ -6,7 +6,6 @@ import 'screens/landing_page.dart';
 import 'screens/user/user_dashboard.dart';
 import 'screens/admin/admin_dashboard.dart';
 import 'screens/worker/worker_dashboard.dart';
-import 'screens/company/company_admin_dashboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,9 +73,7 @@ class AuthWrapper extends StatelessWidget {
 
               switch (roleSnapshot.data ?? 'user') {
                 case 'admin':
-                  return const AdminDashboard();
-                case 'company_admin':
-                  return const CompanyAdminDashboard();
+                  return AdminDashboard(); // ← Removed const
                 case 'company_worker':
                   return const WorkerDashboard();
                 default:

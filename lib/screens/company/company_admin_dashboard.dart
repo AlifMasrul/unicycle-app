@@ -20,7 +20,7 @@ class _CompanyAdminDashboardState extends State<CompanyAdminDashboard> {
     const WorkerHomePage(), // Company stats
     const CompaniesPage(), // Manage companies
     const StatusPage(), // Recycling history/status
-    const WorkerProfilePage(), // Company admin profile
+    const ProfilePage(), // Company admin profile
   ];
 
   @override

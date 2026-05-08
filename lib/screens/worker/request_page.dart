@@ -1,9 +1,227 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:intl/intl.dart';
+import '../../theme/common_widgets.dart';
 
 class RequestPage extends StatelessWidget {
   const RequestPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF3498DB), Color(0xFF2980B9), Color(0xFF1F618D)],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 20),
+            const PageTitle(title: 'Pickup Requests'),
+            const SizedBox(height: 20),
+            Expanded(child: _buildRequestList(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ========== UI BUILDING ==========
+  
+  Widget _buildRequestList(BuildContext context) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('user_bookings')
+          .where('status', isEqualTo: 'pending')
+          .orderBy('booked_at', descending: true)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator(color: Colors.white));
+        }
+
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return const EmptyState(message: 'No pending requests');
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: snapshot.data!.docs.length,
+          itemBuilder: (context, index) {
+            final doc = snapshot.data!.docs[index];
+            final data = doc.data() as Map<String, dynamic>;
+            return _buildRequestCard(context, doc.id, data);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRequestCard(BuildContext context, String bookingId, Map<String, dynamic> data) {
+    final userId = data['user_id'];
+    final date = formatDate(data['date']);
+    final time = formatTime(data['time']);
+    final location = data['dropoff_point_name'] ?? 'Unknown Location';
+
+    return WhiteCard(
+      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header with user info
+          _buildUserHeader(userId),
+          const SizedBox(height: 16),
+
+          // Divider
+          Container(height: 1, color: const Color(0xFFECF0F1)),
+          const SizedBox(height: 16),
+
+          // Info Grid
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InfoItem(
+                      icon: Icons.calendar_today,
+                      label: 'Date',
+                      value: date,
+                      color: const Color(0xFF3498DB),
+                    ),
+                    const SizedBox(height: 12),
+                    InfoItem(
+                      icon: Icons.access_time,
+                      label: 'Time',
+                      value: time,
+                      color: const Color(0xFF9B59B6),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: InfoItem(
+                  icon: Icons.location_on,
+                  label: 'Location',
+                  value: '$location\nUNITEN',
+                  color: const Color(0xFF2ECC71),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // Action Buttons
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _handleRequest(context, bookingId, 'reject', data),
+                  icon: const Icon(Icons.close, size: 20),
+                  label: const Text(
+                    'Decline',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFFE74C3C),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: Color(0xFFE74C3C), width: 2),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _handleRequest(context, bookingId, 'accept', data),
+                  icon: const Icon(Icons.check, size: 20),
+                  label: const Text(
+                    'Accept',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2ECC71),
+                    foregroundColor: Colors.white,
+                    elevation: 2,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUserHeader(String userId) {
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+      builder: (context, snapshot) {
+        String userName = 'Loading...';
+        if (snapshot.hasData && snapshot.data!.exists) {
+          final userData = snapshot.data!.data() as Map<String, dynamic>?;
+          userName = userData?['name'] ?? 'Unknown User';
+        }
+
+        return Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF3498DB), Color(0xFF2980B9)],
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.person, color: Colors.white, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Requested by',
+                    style: TextStyle(
+                      color: Color(0xFF95A5A6),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    userName,
+                    style: const TextStyle(
+                      color: Color(0xFF2C3E50),
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const StatusBadge(
+              status: 'PENDING',
+              color: Color(0xFFF39C12),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ========== LOGIC ONLY ==========
 
   Future<void> _handleRequest(
     BuildContext context,
@@ -11,35 +229,10 @@ class RequestPage extends StatelessWidget {
     String action,
     Map<String, dynamic> bookingData,
   ) async {
-    // Format date and time for display
-    final dateValue = bookingData['date'];
-    final timeValue = bookingData['time'];
+    // Format data for dialog
+    final date = formatDate(bookingData['date']);
+    final time = formatTime(bookingData['time']);
     final location = bookingData['dropoff_point_name'] ?? 'Unknown';
-    
-    String userDate = 'Unknown';
-    String userTime = 'Unknown';
-    
-    // Handle date formatting
-    if (dateValue != null) {
-      if (dateValue is Timestamp) {
-        final dateTime = dateValue.toDate();
-        userDate = '${dateTime.day}/${dateTime.month}/${dateTime.year}';
-      } else {
-        userDate = dateValue.toString();
-      }
-    }
-    
-    // Handle time formatting
-    if (timeValue != null) {
-      if (timeValue is Timestamp) {
-        final dateTime = timeValue.toDate();
-        final hour = dateTime.hour > 12 ? dateTime.hour - 12 : dateTime.hour;
-        final period = dateTime.hour >= 12 ? 'PM' : 'AM';
-        userTime = '${hour}:${dateTime.minute.toString().padLeft(2, '0')} $period';
-      } else {
-        userTime = timeValue.toString();
-      }
-    }
 
     // Show confirmation dialog
     final confirm = await showDialog<bool>(
@@ -48,9 +241,7 @@ class RequestPage extends StatelessWidget {
         title: Text('${action == 'accept' ? 'Accept' : 'Decline'} Request'),
         content: Text(
           'Are you sure you want to ${action} this pickup request?\n\n'
-          'Date: $userDate\n'
-          'Time: $userTime\n'
-          'Location: $location',
+          'Date: $date\nTime: $time\nLocation: $location',
         ),
         actions: [
           TextButton(
@@ -74,375 +265,36 @@ class RequestPage extends StatelessWidget {
     if (confirm != true) return;
 
     try {
-      // Update booking status
+      // Update Firestore
       await FirebaseFirestore.instance
           .collection('user_bookings')
           .doc(bookingId)
           .update({
         'status': action == 'accept' ? 'accepted' : 'rejected',
-        '${action}ed_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
       });
 
+      // Show success message
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              action == 'accept'
-                  ? '✅ Pickup request accepted!'
-                  : '❌ Pickup request declined',
+              'Request ${action == 'accept' ? 'accepted' : 'declined'} successfully',
             ),
             backgroundColor: action == 'accept' ? Colors.green : Colors.red,
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } catch (e) {
+      // Show error message
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
             backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0A5C3A),
-            Color(0xFF12A862),
-            Color(0xFF15C76E),
-          ],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
-
-            // Title
-            const Text(
-              'Pickup Request',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Subtitle
-            const Text(
-              'Recent Recycle Pickups',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Pickup Requests List
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('user_bookings')
-                    .where('status', isEqualTo: 'pending')
-                    .orderBy('booked_at', descending: true)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
-                    );
-                  }
-
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No pending pickup requests',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 16,
-                        ),
-                      ),
-                    );
-                  }
-
-                  final requests = snapshot.data!.docs;
-
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: requests.length,
-                    itemBuilder: (context, index) {
-                      final doc = requests[index];
-                      final data = doc.data() as Map<String, dynamic>;
-                      final bookingId = doc.id;
-                      
-                      // Safely convert date and time to readable strings
-                      final dateValue = data['date'];
-                      final timeValue = data['time'];
-                      
-                      String date = 'N/A';
-                      String time = 'N/A';
-                      
-                      // Handle date - could be Timestamp or String
-                      if (dateValue != null) {
-                        if (dateValue is Timestamp) {
-                          // Convert Timestamp to readable date
-                          final dateTime = dateValue.toDate();
-                          date = '${dateTime.day}/${dateTime.month}/${dateTime.year}';
-                        } else {
-                          // Already a string (e.g., "14/1/2025")
-                          date = dateValue.toString();
-                        }
-                      }
-                      
-                      // Handle time - could be Timestamp or String
-                      if (timeValue != null) {
-                        if (timeValue is Timestamp) {
-                          final dateTime = timeValue.toDate();
-                          final hour = dateTime.hour > 12 ? dateTime.hour - 12 : dateTime.hour;
-                          final period = dateTime.hour >= 12 ? 'PM' : 'AM';
-                          time = '${hour}:${dateTime.minute.toString().padLeft(2, '0')} $period';
-                        } else {
-                          // Already a string (e.g., "14:00 PM")
-                          time = timeValue.toString();
-                        }
-                      }
-                      
-                      final location = data['dropoff_point_name']?.toString() ?? 'Unknown Location';
-                      final userId = data['user_id'];
-
-                      // Fetch user name from users collection
-                      return StreamBuilder<DocumentSnapshot>(
-                        stream: FirebaseFirestore.instance
-                            .collection('users')
-                            .doc(userId)
-                            .snapshots(),
-                        builder: (context, userSnapshot) {
-                          String userName = 'Loading...';
-                          
-                          if (userSnapshot.hasData && userSnapshot.data!.exists) {
-                            final userData = userSnapshot.data!.data() as Map<String, dynamic>?;
-                            userName = userData?['name'] ?? 'Unknown User';
-                          }
-
-                          return Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D6B42),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.2),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Date and Time Row
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Date and Time
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      // User Name
-                                      const Text(
-                                        'User:',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        userName,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      
-                                      const Text(
-                                        'Date:',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        date,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      const Text(
-                                        'Time:',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        time,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Location and Status
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Location:',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        location,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      const Text(
-                                        'Status:',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.orange,
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: const Text(
-                                          'Pending',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Accept and Decline Buttons
-                            Row(
-                              children: [
-                                // Accept Button
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _handleRequest(
-                                      context,
-                                      bookingId,
-                                      'accept',
-                                      data,
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF2ECC71),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 12),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Accept',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-
-                                // Decline Button
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _handleRequest(
-                                      context,
-                                      bookingId,
-                                      'decline',
-                                      data,
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFE53935),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 12),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Decline',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

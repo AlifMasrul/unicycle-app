@@ -2,377 +2,447 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
+import 'activity_page_widgets.dart';
 
-class ActivityPage extends StatelessWidget {
+class ActivityPage extends StatefulWidget {
   const ActivityPage({super.key});
+
+  @override
+  State<ActivityPage> createState() => _ActivityPageState();
+}
+
+class _ActivityPageState extends State<ActivityPage> {
+  String _selectedFilter = 'all';
 
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context, listen: false);
 
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A5C3A), Color(0xFF12A862), Color(0xFF15C76E)],
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF2ECC71), Color(0xFF27AE60), Color(0xFF229954)],
+          ),
         ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
-
-            // Title
-            const Text(
-              'Recycling History',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
+        child: SafeArea(
+          child: Column(
+            children: [
+              // ONLY ONE HEADER - ActivityHeader already shows "History"
+              ActivityHeader(
+                onBack: () => Navigator.pop(context),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
-            // History List
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('user_bookings')
-                    .where('user_id', isEqualTo: authService.currentUser?.uid)
-                    .orderBy('booked_at', descending: true)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
-                    );
-                  }
+              // Stats card directly (NO title here!)
+              _buildStatsSummary(authService),
+              const SizedBox(height: 16),
 
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No recycling activity yet.\nSchedule your first pickup!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 16,
-                        ),
-                      ),
-                    );
-                  }
-
-                  final allBookings = snapshot.data!.docs;
-
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: allBookings.length,
-                    itemBuilder: (context, index) {
-                      final doc = allBookings[index];
-                      final data = doc.data() as Map<String, dynamic>;
-
-                      return HistoryCard(data: data);
-                    },
-                  );
+              // Filter tabs
+              ActivityFilterTabs(
+                selectedFilter: _selectedFilter,
+                onFilterChanged: (filter) {
+                  setState(() => _selectedFilter = filter);
                 },
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+
+              // History list
+              Expanded(
+                child: _buildHistoryList(authService),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-}
 
-class HistoryCard extends StatefulWidget {
-  final Map<String, dynamic> data;
+  Widget _buildStatsSummary(AuthService authService) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('user_bookings')
+          .where('user_id', isEqualTo: authService.currentUser!.uid)
+          .where('status', isEqualTo: 'completed')
+          .snapshots(),
+      builder: (context, snapshot) {
+        int totalPickups = 0;
+        int totalPoints = 0;
+        double totalWeight = 0.0;
 
-  const HistoryCard({super.key, required this.data});
+        if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
+          totalPickups = snapshot.data!.docs.length;
+          
+          for (var doc in snapshot.data!.docs) {
+            final data = doc.data() as Map<String, dynamic>;
+            
+            // Points
+            final points = data['points_earned'];
+            if (points is int) {
+              totalPoints += points;
+            } else if (points is String) {
+              totalPoints += int.tryParse(points) ?? 0;
+            }
+            
+            // Weight - Try multiple formats
+            final itemWeights = data['item_weights'];
+            if (itemWeights != null && itemWeights is Map) {
+              // Format 1: Nested map
+              itemWeights.forEach((key, value) {
+                totalWeight += _toDouble(value);
+              });
+            } else {
+              // Format 2: Individual fields
+              totalWeight += _toDouble(data['plastic_weight']);
+              totalWeight += _toDouble(data['paper_weight']);
+              totalWeight += _toDouble(data['metal_weight']);
+              totalWeight += _toDouble(data['electronic_weight']);
+              
+              // Fallback: total_weight field
+              if (totalWeight == 0.0) {
+                totalWeight += _toDouble(data['total_weight']);
+              }
+            }
+          }
+        }
 
-  @override
-  State<HistoryCard> createState() => _HistoryCardState();
-}
+        return StatsSummaryCard(
+          totalPickups: totalPickups,
+          totalPoints: totalPoints,
+          totalWeight: totalWeight,
+        );
+      },
+    );
+  }
 
-class _HistoryCardState extends State<HistoryCard> {
-  bool _isExpanded = false;
+  Widget _buildHistoryList(AuthService authService) {
+    Query query = FirebaseFirestore.instance
+        .collection('user_bookings')
+        .where('user_id', isEqualTo: authService.currentUser!.uid);
 
-  Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'pending':
-        return Colors.orange;
-      case 'accepted':
-        return const Color(0xFF00BCD4); // Cyan blue (In-Progress)
-      case 'completed':
-        return Colors.green;
-      case 'rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
+    if (_selectedFilter == 'completed') {
+      query = query.where('status', isEqualTo: 'completed');
+    } else if (_selectedFilter == 'pending') {
+      query = query.where('status', whereIn: ['pending', 'accepted']);
     }
+
+    query = query.orderBy('date', descending: true).limit(50);
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(color: Colors.white),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Error: ${snapshot.error}',
+              style: const TextStyle(color: Colors.white),
+            ),
+          );
+        }
+
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return const EmptyHistoryState();
+        }
+
+        return ListView.builder(
+          shrinkWrap: true,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: snapshot.data!.docs.length,
+          itemBuilder: (context, index) {
+            final doc = snapshot.data!.docs[index];
+            final data = doc.data() as Map<String, dynamic>;
+            return _buildHistoryItem(data);
+          },
+        );
+      },
+    );
   }
 
-  String _getStatusLabel(String status) {
-    switch (status.toLowerCase()) {
-      case 'pending':
-        return 'Pending';
-      case 'accepted':
-        return 'In-Progress';
-      case 'completed':
-        return 'Completed';
-      case 'rejected':
-        return 'Rejected';
-      default:
-        return status;
-    }
+  // Helper function to convert any value to double
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
   }
 
-  String _formatDate(dynamic value) {
-    if (value == null) return 'N/A';
-    if (value is Timestamp) {
-      final date = value.toDate();
-      return '${date.day} ${_getMonthName(date.month)} ${date.year}';
-    }
-    return value.toString();
-  }
-
-  String _formatTime(dynamic value) {
-    if (value == null) return 'N/A';
-    if (value is Timestamp) {
-      final date = value.toDate();
-      final hour = date.hour > 12 ? date.hour - 12 : (date.hour == 0 ? 12 : date.hour);
-      final period = date.hour >= 12 ? 'PM' : 'AM';
-      return '$hour:${date.minute.toString().padLeft(2, '0')} $period';
-    }
-    return value.toString();
-  }
-
-  String _getMonthName(int month) {
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    return months[month - 1];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Get data
-    final status = widget.data['status'] ?? 'pending';
-    final bookedAt = widget.data['booked_at'];
-    final completedAt = widget.data['completed_at'];
+  Widget _buildHistoryItem(Map<String, dynamic> data) {
+    final status = data['status'] ?? 'pending';
+    final location = data['dropoff_point_name'] ?? 'Unknown Location';
+    final pointsEarned = data['points_earned'] ?? 0;
+    final items = List<String>.from(data['items_to_recycle'] ?? []);
+    final isCompleted = status == 'completed';
     
-    // Use completed_at for completed, booked_at for others
-    final displayDate = status == 'completed' ? completedAt : bookedAt;
+    // Build item_weights map from individual weight fields
+    Map<String, dynamic>? itemWeights;
     
-    final totalWeight = widget.data['total_weight'] ?? '0 kg';
-    final pointsEarned = widget.data['points_earned'] ?? 0;
+    // First, try to get nested map
+    if (data['item_weights'] != null && data['item_weights'] is Map) {
+      itemWeights = data['item_weights'] as Map<String, dynamic>;
+    } else if (data['weights'] != null && data['weights'] is Map) {
+      itemWeights = data['weights'] as Map<String, dynamic>;
+    } else {
+      // Build from individual fields: plastic_weight, paper_weight, etc.
+      Map<String, dynamic> tempWeights = {};
+      
+      if (data['plastic_weight'] != null) {
+        final weight = _toDouble(data['plastic_weight']);
+        if (weight > 0) tempWeights['Plastic'] = weight;
+      }
+      if (data['paper_weight'] != null) {
+        final weight = _toDouble(data['paper_weight']);
+        if (weight > 0) tempWeights['Paper'] = weight;
+      }
+      if (data['metal_weight'] != null) {
+        final weight = _toDouble(data['metal_weight']);
+        if (weight > 0) tempWeights['Metal'] = weight;
+      }
+      if (data['electronic_weight'] != null) {
+        final weight = _toDouble(data['electronic_weight']);
+        if (weight > 0) tempWeights['Electronic'] = weight;
+      }
+      
+      if (tempWeights.isNotEmpty) {
+        itemWeights = tempWeights;
+      }
+    }
+    
+    // Debug print
+    print('🔍 DEBUG for $location:');
+    print('  plastic_weight field: ${data['plastic_weight']} (${data['plastic_weight'].runtimeType})');
+    print('  paper_weight field: ${data['paper_weight']} (${data['paper_weight'].runtimeType})');
+    print('  Built itemWeights: $itemWeights');
+    print('---');
 
-    // Weights per category (only for completed)
-    final plasticWeight = widget.data['plastic_weight'] ?? '0.0 kg';
-    final paperWeight = widget.data['paper_weight'] ?? '0.0 kg';
-    final metalWeight = widget.data['metal_weight'] ?? '0.0 kg';
-    final electronicWeight = widget.data['electronic_weight'] ?? '0.0 kg';
+    // Date
+    String date = 'N/A';
+    try {
+      if (data['date'] != null) {
+        if (data['date'] is Timestamp) {
+          date = _formatDate((data['date'] as Timestamp).toDate());
+        } else if (data['date'] is String) {
+          date = data['date'] as String;
+        }
+      }
+    } catch (e) {
+      date = 'N/A';
+    }
 
-    final bool isCompleted = status == 'completed';
+    // Time
+    String time = 'N/A';
+    try {
+      if (data['time'] != null) {
+        if (data['time'] is Timestamp) {
+          time = _formatTime((data['time'] as Timestamp).toDate());
+        } else if (data['time'] is String) {
+          time = data['time'] as String;
+        }
+      }
+    } catch (e) {
+      time = 'N/A';
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D6B42),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Colors.white.withOpacity(0.2),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Main info - always visible
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return HistoryItemCard(
+      location: location,
+      date: date,
+      time: time,
+      status: status,
+      pointsEarned: pointsEarned,
+      items: items,
+      statusColor: _getStatusColor(status),
+      showSeeMore: isCompleted, // ← Show for ALL completed pickups
+      onSeeMore: () => _showWeightDetails(context, itemWeights, location),
+    );
+  }
+
+  void _showWeightDetails(BuildContext context, Map<String, dynamic>? weights, String location) {
+    if (weights == null || weights.isEmpty) {
+      // Show message if no weight data
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
             children: [
-              // Left - Date, Time, Weight
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _formatDate(displayDate),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _formatTime(displayDate),
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Recycle Weight: $totalWeight',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Status Badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getStatusColor(status),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Status: ${_getStatusLabel(status)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
                 ),
+                child: const Icon(Icons.info_outline, color: Colors.orange, size: 24),
               ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text('No Weight Data', style: TextStyle(fontSize: 18)),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Weight details are not available for this pickup.',
+                style: TextStyle(color: Colors.grey[700], fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'The worker needs to record item weights when completing the pickup.',
+                style: TextStyle(color: Colors.grey[600], fontSize: 13),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
-              // Right - Points Earned (only if completed)
-              if (isCompleted)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+    double totalWeight = 0.0;
+    weights.forEach((key, value) {
+      totalWeight += _toDouble(value);
+    });
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2ECC71).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.scale, color: Color(0xFF2ECC71), size: 24),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Weight Details', style: TextStyle(fontSize: 18)),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(location, style: TextStyle(color: Colors.grey[600], fontSize: 14)),
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 8),
+            ...weights.entries.map((entry) {
+              final item = entry.key;
+              final weightValue = _toDouble(entry.value);
+
+              final color = _getItemColor(item);
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
                   children: [
-                    const Text(
-                      'Points Earned',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        item,
+                        style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600),
                       ),
                     ),
-                    const SizedBox(height: 4),
                     Text(
-                      '$pointsEarned Points',
+                      '${weightValue.toStringAsFixed(2)} kg',
                       style: const TextStyle(
-                        color: Color(0xFF2ECC71),
-                        fontSize: 16,
+                        color: Color(0xFF2C3E50),
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
                 ),
-            ],
-          ),
-
-          // Expandable details - only show for completed pickups
-          if (isCompleted) ...[
-            const SizedBox(height: 12),
-
-            AnimatedCrossFade(
-              firstChild: const SizedBox.shrink(),
-              secondChild: Container(
-                padding: const EdgeInsets.only(top: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Colors.white.withOpacity(0.2),
-                      width: 1,
+              );
+            }).toList(),
+            const Divider(),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Total Weight',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2C3E50),
                     ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Weight Breakdown:',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _buildDetailRow('Plastic:', plasticWeight),
-                    _buildDetailRow('Paper:', paperWeight),
-                    _buildDetailRow('Metal:', metalWeight),
-                    _buildDetailRow('Electronic:', electronicWeight),
-                  ],
+                Text(
+                  '${totalWeight.toStringAsFixed(2)} kg',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2ECC71),
+                  ),
                 ),
-              ),
-              crossFadeState: _isExpanded
-                  ? CrossFadeState.showSecond
-                  : CrossFadeState.showFirst,
-              duration: const Duration(milliseconds: 200),
-            ),
-
-            // See more / See less button
-            InkWell(
-              onTap: () {
-                setState(() {
-                  _isExpanded = !_isExpanded;
-                });
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _isExpanded ? 'See less' : 'See more',
-                      style: const TextStyle(
-                        color: Color(0xFF2ECC71),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      _isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                      color: const Color(0xFF2ECC71),
-                      size: 18,
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ),
           ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close', style: TextStyle(color: Color(0xFF2ECC71), fontWeight: FontWeight.bold)),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
+  String _formatDate(DateTime date) {
+    final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  String _formatTime(DateTime time) {
+    final hour = time.hour > 12 ? time.hour - 12 : (time.hour == 0 ? 12 : time.hour);
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed': return const Color(0xFF2ECC71);
+      case 'accepted': return const Color(0xFF3498DB);
+      case 'pending': return const Color(0xFFF39C12);
+      case 'rejected': return const Color(0xFFE74C3C);
+      default: return Colors.grey;
+    }
+  }
+
+  Color _getItemColor(String item) {
+    switch (item.toLowerCase()) {
+      case 'plastic': return Colors.red;
+      case 'paper': return Colors.orange;
+      case 'metal': return Colors.grey;
+      case 'electronic': return Colors.blue;
+      default: return Colors.green;
+    }
   }
 }

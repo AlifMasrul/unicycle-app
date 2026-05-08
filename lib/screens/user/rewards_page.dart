@@ -2,10 +2,137 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
+import '../../theme/common_widgets.dart';
+import 'rewards_page_widgets.dart';
 import 'my_vouchers_page.dart';
 
 class RewardsPage extends StatelessWidget {
   const RewardsPage({super.key});
+
+  // ========== BUILD (LAYOUT ONLY) ==========
+
+  @override
+  Widget build(BuildContext context) {
+    final authService = Provider.of<AuthService>(context, listen: false);
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF2ECC71), Color(0xFF27AE60), Color(0xFF229954)],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 20),
+
+            // Title (uses common_widgets.dart)
+            const PageTitle(title: 'Point Redemption'),
+            const SizedBox(height: 20),
+
+            // User Points Badge
+            StreamBuilder<DocumentSnapshot>(
+              stream: authService.getUserStream(),
+              builder: (context, snapshot) {
+                int points = 0;
+                if (snapshot.hasData && snapshot.data!.exists) {
+                  final data = snapshot.data!.data() as Map<String, dynamic>?;
+                  points = data?['points'] ?? 0;
+                }
+
+                return UserPointsBadge(points: points);
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // My Vouchers Button
+            MyVouchersButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MyVouchersPage()),
+                );
+              },
+            ),
+            const SizedBox(height: 24),
+
+            // Section Header
+            const SectionHeader(
+              title: 'Available Rewards',
+              subtitle: 'Redeem your points for rewards',
+            ),
+            const SizedBox(height: 16),
+
+            // Vouchers List
+            Expanded(
+              child: _buildVouchersList(context, authService),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ========== UI BUILDING ==========
+
+  Widget _buildVouchersList(BuildContext context, AuthService authService) {
+    return StreamBuilder<DocumentSnapshot>(
+      stream: authService.getUserStream(),
+      builder: (context, userSnapshot) {
+        int userPoints = 0;
+        if (userSnapshot.hasData && userSnapshot.data!.exists) {
+          final userData = userSnapshot.data!.data() as Map<String, dynamic>?;
+          userPoints = userData?['points'] ?? 0;
+        }
+
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('vouchers')
+              .where('available', isEqualTo: true)
+              .orderBy('points_required')
+              .snapshots(),
+          builder: (context, voucherSnapshot) {
+            if (voucherSnapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              );
+            }
+
+            if (!voucherSnapshot.hasData || voucherSnapshot.data!.docs.isEmpty) {
+              return const EmptyVouchersState();
+            }
+
+            // Display vouchers
+            return ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: voucherSnapshot.data!.docs.length,
+              itemBuilder: (context, index) {
+                final doc = voucherSnapshot.data!.docs[index];
+                final data = doc.data() as Map<String, dynamic>;
+
+                return VoucherCard(
+                  title: data['title'] ?? 'Voucher',
+                  description: data['description'] ?? 'No description',
+                  imageUrl: data['image_url'], // Image from database
+                  pointsRequired: data['points_required'] ?? 0,
+                  userPoints: userPoints,
+                  onRedeem: () => _redeemVoucher(
+                    context,
+                    doc.id,
+                    data,
+                    userPoints,
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ========== LOGIC FUNCTIONS (NO UI) ==========
 
   Future<void> _redeemVoucher(
     BuildContext context,
@@ -18,14 +145,9 @@ class RewardsPage extends StatelessWidget {
 
     // Check if user has enough points
     if (userPoints < pointsRequired) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '❌ Not enough points! You need $pointsRequired points but only have $userPoints.',
-          ),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
+      _showError(
+        context,
+        'Not enough points! You need $pointsRequired points but only have $userPoints.',
       );
       return;
     }
@@ -34,18 +156,68 @@ class RewardsPage extends StatelessWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Redeem Voucher'),
-        content: Text(
-          'Redeem "$voucherTitle" for $pointsRequired points?\n\nYour remaining points will be: ${userPoints - pointsRequired}',
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.card_giftcard, color: Color(0xFF2ECC71)),
+            SizedBox(width: 12),
+            Text('Redeem Voucher'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Redeem "$voucherTitle" for $pointsRequired points?'),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2ECC71).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Remaining points:',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${userPoints - pointsRequired}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2ECC71),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Color(0xFF95A5A6)),
+            ),
           ),
-          TextButton(
+          ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Redeem'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2ECC71),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'Redeem',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -92,11 +264,22 @@ class RewardsPage extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              '✅ Successfully redeemed "$voucherTitle"!\nVoucher Code: $voucherCode',
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Successfully redeemed "$voucherTitle"!\nCode: $voucherCode',
+                  ),
+                ),
+              ],
             ),
-            backgroundColor: Colors.green,
+            backgroundColor: const Color(0xFF2ECC71),
             behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             duration: const Duration(seconds: 3),
           ),
         );
@@ -112,276 +295,25 @@ class RewardsPage extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _showError(context, 'Error: $e');
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final authService = Provider.of<AuthService>(context, listen: false);
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0A5C3A),
-            Color(0xFF12A862),
-            Color(0xFF15C76E),
+  void _showError(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message)),
           ],
         ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
-
-            // Title
-            const Text(
-              'Point Redemption',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // User Points Badge
-            StreamBuilder<DocumentSnapshot>(
-              stream: authService.getUserStream(),
-              builder: (context, userSnapshot) {
-                int userPoints = 0;
-                if (userSnapshot.hasData && userSnapshot.data!.exists) {
-                  final userData =
-                      userSnapshot.data!.data() as Map<String, dynamic>?;
-                  userPoints = userData?['points'] ?? 0;
-                }
-
-                return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2ECC71),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'Cycle Points: $userPoints',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // My Vouchers Button
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MyVouchersPage()),
-                    );
-                  },
-                  icon: const Icon(Icons.card_giftcard),
-                  label: const Text('My Vouchers'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white, width: 2),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Vouchers List
-            Expanded(
-              child: StreamBuilder<DocumentSnapshot>(
-                stream: authService.getUserStream(),
-                builder: (context, userSnapshot) {
-                  int userPoints = 0;
-                  if (userSnapshot.hasData && userSnapshot.data!.exists) {
-                    final userData =
-                        userSnapshot.data!.data() as Map<String, dynamic>?;
-                    userPoints = userData?['points'] ?? 0;
-                  }
-
-                  return StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('vouchers')
-                        .where('available', isEqualTo: true)
-                        .orderBy('points_required')
-                        .snapshots(),
-                    builder: (context, voucherSnapshot) {
-                      if (voucherSnapshot.connectionState ==
-                          ConnectionState.waiting) {
-                        return const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
-                        );
-                      }
-
-                      if (!voucherSnapshot.hasData ||
-                          voucherSnapshot.data!.docs.isEmpty) {
-                        return const Center(
-                          child: Text(
-                            'No vouchers available yet',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 16,
-                            ),
-                          ),
-                        );
-                      }
-
-                      final vouchers = voucherSnapshot.data!.docs;
-
-                      return ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: vouchers.length,
-                        itemBuilder: (context, index) {
-                          final doc = vouchers[index];
-                          final data = doc.data() as Map<String, dynamic>;
-                          final voucherId = doc.id;
-                          final title = data['title'] ?? 'Voucher';
-                          final description = data['description'] ?? '';
-                          final points = data['points_required'] ?? 0;
-                          final imageUrl = data['image_url'];
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 16),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0D6B42),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.1),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                // Voucher Info
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        description,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        'Points: $points points',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      // Redeem Button
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: ElevatedButton(
-                                          onPressed: () => _redeemVoucher(
-                                            context,
-                                            voucherId,
-                                            data,
-                                            userPoints,
-                                          ),
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor:
-                                                const Color(0xFF2ECC71),
-                                            foregroundColor: Colors.white,
-                                            padding: const EdgeInsets.symmetric(
-                                                vertical: 8),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                          ),
-                                          child: const Text(
-                                            'Redeem',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-
-                                // Voucher Image
-                                if (imageUrl != null)
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Image.network(
-                                      imageUrl,
-                                      width: 100,
-                                      height: 100,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                        return Container(
-                                          width: 100,
-                                          height: 100,
-                                          color: Colors.white.withOpacity(0.1),
-                                          child: const Icon(
-                                            Icons.image,
-                                            color: Colors.white30,
-                                            size: 40,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
+        backgroundColor: const Color(0xFFE74C3C),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
     );
