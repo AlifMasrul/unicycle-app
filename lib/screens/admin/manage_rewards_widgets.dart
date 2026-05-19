@@ -47,20 +47,18 @@ class RewardSearchBar extends StatelessWidget {
 // REWARD CARD - Individual reward display with image
 // ============================================================================
 class RewardCard extends StatelessWidget {
-  final String tittle;
+  final String name;
   final String description;
   final int pointsRequired;
-  final int stockQuantity;
   final String? imageUrl;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const RewardCard({
     super.key,
-    required this.tittle,
+    required this.name,
     required this.description,
     required this.pointsRequired,
-    required this.stockQuantity,
     this.imageUrl,
     required this.onEdit,
     required this.onDelete,
@@ -68,8 +66,6 @@ class RewardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasStock = stockQuantity > 0;
-
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -127,44 +123,14 @@ class RewardCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title and Stock Badge
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tittle,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2C3E50),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: hasStock
-                            ? const Color(0xFF2ECC71).withOpacity(0.1)
-                            : Colors.red.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: hasStock ? const Color(0xFF2ECC71) : Colors.red,
-                          width: 2,
-                        ),
-                      ),
-                      child: Text(
-                        hasStock ? 'In Stock' : 'Out of Stock',
-                        style: TextStyle(
-                          color: hasStock ? const Color(0xFF2ECC71) : Colors.red,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+                // Title
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2C3E50),
+                  ),
                 ),
                 const SizedBox(height: 8),
 
@@ -180,31 +146,30 @@ class RewardCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
 
-                // Stats Row
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStatItem(
-                        icon: Icons.stars,
-                        label: 'Points',
-                        value: pointsRequired.toString(),
-                        color: const Color(0xFFF39C12),
+                // Points Display (Centered)
+                Center(
+                  child: Column(
+                    children: [
+                      const Icon(Icons.stars, color: Color(0xFFF39C12), size: 32),
+                      const SizedBox(height: 8),
+                      Text(
+                        pointsRequired.toString(),
+                        style: const TextStyle(
+                          color: Color(0xFFF39C12),
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 50,
-                      color: Colors.grey[300],
-                    ),
-                    Expanded(
-                      child: _buildStatItem(
-                        icon: Icons.inventory,
-                        label: 'Stock',
-                        value: stockQuantity.toString(),
-                        color: hasStock ? const Color(0xFF2ECC71) : Colors.red,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Points Required',
+                        style: TextStyle(
+                          color: Colors.grey[600],
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
 

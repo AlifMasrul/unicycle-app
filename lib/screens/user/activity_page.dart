@@ -28,17 +28,12 @@ class _ActivityPageState extends State<ActivityPage> {
         child: SafeArea(
           child: Column(
             children: [
-              // ONLY ONE HEADER - ActivityHeader already shows "History"
-              ActivityHeader(
-                onBack: () => Navigator.pop(context),
-              ),
-              const SizedBox(height: 12),
+              const ActivityHeader(),
+              const SizedBox(height: 4),
 
-              // Stats card directly (NO title here!)
               _buildStatsSummary(authService),
               const SizedBox(height: 16),
 
-              // Filter tabs
               ActivityFilterTabs(
                 selectedFilter: _selectedFilter,
                 onFilterChanged: (filter) {
@@ -47,7 +42,6 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
               const SizedBox(height: 16),
 
-              // History list
               Expanded(
                 child: _buildHistoryList(authService),
               ),
@@ -72,33 +66,24 @@ class _ActivityPageState extends State<ActivityPage> {
 
         if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
           totalPickups = snapshot.data!.docs.length;
-          
           for (var doc in snapshot.data!.docs) {
             final data = doc.data() as Map<String, dynamic>;
-            
-            // Points
             final points = data['points_earned'];
             if (points is int) {
               totalPoints += points;
             } else if (points is String) {
               totalPoints += int.tryParse(points) ?? 0;
             }
-            
-            // Weight - Try multiple formats
             final itemWeights = data['item_weights'];
             if (itemWeights != null && itemWeights is Map) {
-              // Format 1: Nested map
               itemWeights.forEach((key, value) {
                 totalWeight += _toDouble(value);
               });
             } else {
-              // Format 2: Individual fields
               totalWeight += _toDouble(data['plastic_weight']);
               totalWeight += _toDouble(data['paper_weight']);
               totalWeight += _toDouble(data['metal_weight']);
               totalWeight += _toDouble(data['electronic_weight']);
-              
-              // Fallback: total_weight field
               if (totalWeight == 0.0) {
                 totalWeight += _toDouble(data['total_weight']);
               }
@@ -132,24 +117,17 @@ class _ActivityPageState extends State<ActivityPage> {
       stream: query.snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          );
+          return const Center(child: CircularProgressIndicator(color: Colors.white));
         }
-
         if (snapshot.hasError) {
           return Center(
-            child: Text(
-              'Error: ${snapshot.error}',
-              style: const TextStyle(color: Colors.white),
-            ),
+            child: Text('Error: ${snapshot.error}',
+                style: const TextStyle(color: Colors.white)),
           );
         }
-
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
           return const EmptyHistoryState();
         }
-
         return ListView.builder(
           shrinkWrap: true,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -165,7 +143,6 @@ class _ActivityPageState extends State<ActivityPage> {
     );
   }
 
-  // Helper function to convert any value to double
   double _toDouble(dynamic value) {
     if (value == null) return 0.0;
     if (value is double) return value;
@@ -180,19 +157,14 @@ class _ActivityPageState extends State<ActivityPage> {
     final pointsEarned = data['points_earned'] ?? 0;
     final items = List<String>.from(data['items_to_recycle'] ?? []);
     final isCompleted = status == 'completed';
-    
-    // Build item_weights map from individual weight fields
+
     Map<String, dynamic>? itemWeights;
-    
-    // First, try to get nested map
     if (data['item_weights'] != null && data['item_weights'] is Map) {
       itemWeights = data['item_weights'] as Map<String, dynamic>;
     } else if (data['weights'] != null && data['weights'] is Map) {
       itemWeights = data['weights'] as Map<String, dynamic>;
     } else {
-      // Build from individual fields: plastic_weight, paper_weight, etc.
       Map<String, dynamic> tempWeights = {};
-      
       if (data['plastic_weight'] != null) {
         final weight = _toDouble(data['plastic_weight']);
         if (weight > 0) tempWeights['Plastic'] = weight;
@@ -209,20 +181,9 @@ class _ActivityPageState extends State<ActivityPage> {
         final weight = _toDouble(data['electronic_weight']);
         if (weight > 0) tempWeights['Electronic'] = weight;
       }
-      
-      if (tempWeights.isNotEmpty) {
-        itemWeights = tempWeights;
-      }
+      if (tempWeights.isNotEmpty) itemWeights = tempWeights;
     }
-    
-    // Debug print
-    print('🔍 DEBUG for $location:');
-    print('  plastic_weight field: ${data['plastic_weight']} (${data['plastic_weight'].runtimeType})');
-    print('  paper_weight field: ${data['paper_weight']} (${data['paper_weight'].runtimeType})');
-    print('  Built itemWeights: $itemWeights');
-    print('---');
 
-    // Date
     String date = 'N/A';
     try {
       if (data['date'] != null) {
@@ -236,7 +197,6 @@ class _ActivityPageState extends State<ActivityPage> {
       date = 'N/A';
     }
 
-    // Time
     String time = 'N/A';
     try {
       if (data['time'] != null) {
@@ -258,14 +218,13 @@ class _ActivityPageState extends State<ActivityPage> {
       pointsEarned: pointsEarned,
       items: items,
       statusColor: _getStatusColor(status),
-      showSeeMore: isCompleted, // ← Show for ALL completed pickups
+      showSeeMore: isCompleted,
       onSeeMore: () => _showWeightDetails(context, itemWeights, location),
     );
   }
 
   void _showWeightDetails(BuildContext context, Map<String, dynamic>? weights, String location) {
     if (weights == null || weights.isEmpty) {
-      // Show message if no weight data
       showDialog(
         context: context,
         builder: (context) => AlertDialog(
@@ -281,29 +240,24 @@ class _ActivityPageState extends State<ActivityPage> {
                 child: const Icon(Icons.info_outline, color: Colors.orange, size: 24),
               ),
               const SizedBox(width: 12),
-              const Expanded(
-                child: Text('No Weight Data', style: TextStyle(fontSize: 18)),
-              ),
+              const Expanded(child: Text('No Weight Data', style: TextStyle(fontSize: 18))),
             ],
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Weight details are not available for this pickup.',
-                style: TextStyle(color: Colors.grey[700], fontSize: 15),
-              ),
+              Text('Weight details are not available for this pickup.',
+                  style: TextStyle(color: Colors.grey[700], fontSize: 15)),
               const SizedBox(height: 8),
-              Text(
-                'The worker needs to record item weights when completing the pickup.',
-                style: TextStyle(color: Colors.grey[600], fontSize: 13),
-              ),
+              Text('The worker needs to record item weights when completing the pickup.',
+                  style: TextStyle(color: Colors.grey[600], fontSize: 13)),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('OK', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+              child: const Text('OK',
+                  style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -331,9 +285,7 @@ class _ActivityPageState extends State<ActivityPage> {
               child: const Icon(Icons.scale, color: Color(0xFF2ECC71), size: 24),
             ),
             const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Weight Details', style: TextStyle(fontSize: 18)),
-            ),
+            const Expanded(child: Text('Weight Details', style: TextStyle(fontSize: 18))),
           ],
         ),
         content: Column(
@@ -347,9 +299,7 @@ class _ActivityPageState extends State<ActivityPage> {
             ...weights.entries.map((entry) {
               final item = entry.key;
               final weightValue = _toDouble(entry.value);
-
               final color = _getItemColor(item);
-
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Row(
@@ -361,19 +311,12 @@ class _ActivityPageState extends State<ActivityPage> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        item,
-                        style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600),
-                      ),
+                      child: Text(item,
+                          style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
                     ),
-                    Text(
-                      '${weightValue.toStringAsFixed(2)} kg',
-                      style: const TextStyle(
-                        color: Color(0xFF2C3E50),
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    Text('${weightValue.toStringAsFixed(2)} kg',
+                        style: const TextStyle(
+                            color: Color(0xFF2C3E50), fontSize: 15, fontWeight: FontWeight.bold)),
                   ],
                 ),
               );
@@ -383,23 +326,13 @@ class _ActivityPageState extends State<ActivityPage> {
             Row(
               children: [
                 const Expanded(
-                  child: Text(
-                    'Total Weight',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2C3E50),
-                    ),
-                  ),
+                  child: Text('Total Weight',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2C3E50))),
                 ),
-                Text(
-                  '${totalWeight.toStringAsFixed(2)} kg',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2ECC71),
-                  ),
-                ),
+                Text('${totalWeight.toStringAsFixed(2)} kg',
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2ECC71))),
               ],
             ),
           ],
@@ -407,7 +340,8 @@ class _ActivityPageState extends State<ActivityPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close', style: TextStyle(color: Color(0xFF2ECC71), fontWeight: FontWeight.bold)),
+            child: const Text('Close',
+                style: TextStyle(color: Color(0xFF2ECC71), fontWeight: FontWeight.bold)),
           ),
         ],
       ),

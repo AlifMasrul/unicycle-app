@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
+import 'admin_profile_widgets.dart';
 
 class AdminProfilePage extends StatelessWidget {
   const AdminProfilePage({super.key});
@@ -9,7 +10,7 @@ class AdminProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context, listen: false);
-    
+
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -27,15 +28,14 @@ class AdminProfilePage extends StatelessWidget {
           stream: authService.getUserStream(),
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
-              return const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              );
+              return const ProfileLoadingState();
             }
 
             final userData = snapshot.data!.data() as Map<String, dynamic>?;
             final name = userData?['name'] ?? 'Admin';
             final email = userData?['email'] ?? '';
             final role = userData?['role'] ?? 'admin';
+            final userId = authService.currentUser?.uid ?? '';
 
             return SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -43,160 +43,132 @@ class AdminProfilePage extends StatelessWidget {
                 children: [
                   const SizedBox(height: 20),
 
-                  // Profile Card
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D6B42),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.1),
+                  // Profile Header Card
+                  ProfileHeaderCard(
+                    name: name,
+                    email: email,
+                    role: role,
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Account Information Section
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Account Information',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    child: Column(
-                      children: [
-                        // Profile Picture
-                        const CircleAvatar(
-                          radius: 50,
-                          backgroundColor: Color(0xFF2196F3),
-                          child: Icon(
-                            Icons.admin_panel_settings,
-                            size: 50,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
+                  ),
+                  const SizedBox(height: 12),
 
-                        // Name
-                        Text(
-                          name,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
+                  // User ID Card
+                  InfoCard(
+                    icon: Icons.fingerprint,
+                    label: 'User ID',
+                    value: userId,
+                    color: const Color(0xFF9B59B6),
+                  ),
+                  const SizedBox(height: 12),
 
-                        // Email
-                        Text(
-                          email,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
+                  // Email Card
+                  InfoCard(
+                    icon: Icons.email,
+                    label: 'Email Address',
+                    value: email,
+                    color: const Color(0xFF3498DB),
+                  ),
+                  const SizedBox(height: 12),
 
-                        // Role Badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2196F3),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            role.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ),
-                      ],
+                  // Role Card
+                  InfoCard(
+                    icon: Icons.admin_panel_settings,
+                    label: 'Account Type',
+                    value: role.toUpperCase(),
+                    color: const Color(0xFF2ECC71),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Actions Section
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Actions',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
 
                   // Logout Button
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D6B42),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.1),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.logout,
-                          size: 50,
-                          color: Colors.white70,
-                        ),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: ElevatedButton.icon(
-                            onPressed: () async {
-                              final confirm = await showDialog<bool>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: const Text('Logout'),
-                                  content: const Text(
-                                    'Are you sure you want to logout?',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context, false),
-                                      child: const Text('Cancel'),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context, true),
-                                      child: const Text(
-                                        'Logout',
-                                        style: TextStyle(color: Colors.red),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-
-                              if (confirm == true) {
-                                await authService.logout(); // ← Fixed to signOut()
-                                if (context.mounted) {
-                                  Navigator.of(context).pushNamedAndRemoveUntil(
-                                    '/login',
-                                    (route) => false,
-                                  );
-                                }
-                              }
-                            },
-                            icon: const Icon(Icons.logout),
-                            label: const Text(
-                              'Logout',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFE53935),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  ActionButton(
+                    icon: Icons.logout,
+                    label: 'Logout',
+                    color: const Color(0xFFE74C3C),
+                    isDestructive: true,
+                    onTap: () => _showLogoutDialog(context, authService),
                   ),
+                  const SizedBox(height: 20),
                 ],
               ),
             );
           },
         ),
+      ),
+    );
+  }
+
+  // ========== LOGOUT DIALOG ==========
+
+  void _showLogoutDialog(BuildContext context, AuthService authService) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.logout, color: Color(0xFFE74C3C)),
+            SizedBox(width: 12),
+            Text('Logout'),
+          ],
+        ),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel', style: TextStyle(color: Colors.grey[600])),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              try {
+                await authService.logout();
+                // AuthWrapper stream handles navigation automatically
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Logout failed: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE74C3C),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Logout'),
+          ),
+        ],
       ),
     );
   }

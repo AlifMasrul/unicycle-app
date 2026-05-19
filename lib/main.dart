@@ -74,7 +74,7 @@ class AuthWrapper extends StatelessWidget {
               switch (roleSnapshot.data ?? 'user') {
                 case 'admin':
                   return AdminDashboard(); // ← Removed const
-                case 'company_worker':
+                case 'company_worker':  // ✅ Changed back to company_worker
                   return const WorkerDashboard();
                 default:
                   return const UserDashboard();

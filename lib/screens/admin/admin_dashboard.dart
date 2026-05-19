@@ -7,7 +7,8 @@ import '../../widgets/admin_bottom_nav.dart';
 import 'manage_rewards_page.dart';
 import 'admin_profile_page.dart';
 import 'manage_users_page.dart';
-import 'companies_page.dart';
+import 'company_details_page.dart';
+import 'recycling_history_page.dart'; // ← New import
 import 'admin_dashboard_widgets.dart';
 
 // ============================================================================
@@ -24,11 +25,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _currentIndex = 0;
 
   final List<Widget> _pages = [
-    const AdminHomePage(),
-    const ManageUsersPage(),
-    const CompaniesPage(),
-    const ManageRewardsPage(),
-    const AdminProfilePage(),
+    const AdminHomePage(),          // 0 - Home
+    const ManageUsersPage(),        // 1 - Users
+    const CompanyDetailsPage(),     // 2 - Company
+    const RecyclingHistoryPage(),   // 3 - History
+    const ManageRewardsPage(),      // 4 - Rewards
+    const AdminProfilePage(),       // 5 - Profile
   ];
 
   @override
@@ -131,24 +133,6 @@ class AdminHomePage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Total Workers
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('users')
-              .where('role', isEqualTo: 'worker')
-              .snapshots(),
-          builder: (context, snapshot) {
-            final count = snapshot.data?.docs.length ?? 0;
-            return StatsCard(
-              icon: Icons.work,
-              label: 'Total Workers',
-              value: count.toString(),
-              color: const Color(0xFF9B59B6),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-
         // Total Pickups
         StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance
@@ -224,7 +208,11 @@ class AdminHomePage extends StatelessWidget {
     if (value == null) return 0.0;
     if (value is double) return value;
     if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value) ?? 0.0;
+    if (value is String) {
+      // Remove "kg" suffix if present
+      String cleaned = value.replaceAll('kg', '').replaceAll('KG', '').trim();
+      return double.tryParse(cleaned) ?? 0.0;
+    }
     return 0.0;
   }
 }

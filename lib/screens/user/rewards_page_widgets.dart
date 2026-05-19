@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 
-// ============================================================================
-// USER POINTS BADGE - Green badge showing available points
-// ============================================================================
 class UserPointsBadge extends StatelessWidget {
   final int points;
 
@@ -14,13 +11,11 @@ class UserPointsBadge extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2ECC71), Color(0xFF27AE60)],
-        ),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withOpacity(0.08),
             blurRadius: 8,
             offset: const Offset(0, 4),
           ),
@@ -29,14 +24,14 @@ class UserPointsBadge extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.stars, color: Colors.white, size: 32),
+          const Icon(Icons.stars, color: Color(0xFFF39C12), size: 32),
           const SizedBox(width: 12),
           Column(
             children: [
               const Text(
                 'Your Points',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFF95A5A6),
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -44,7 +39,7 @@ class UserPointsBadge extends StatelessWidget {
               Text(
                 '$points',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFF2C3E50),
                   fontSize: 32,
                   fontWeight: FontWeight.w900,
                 ),
@@ -57,9 +52,6 @@ class UserPointsBadge extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// MY VOUCHERS BUTTON - Navigate to my vouchers page
-// ============================================================================
 class MyVouchersButton extends StatelessWidget {
   final VoidCallback onPressed;
 
@@ -92,9 +84,6 @@ class MyVouchersButton extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// VOUCHER CARD - Display voucher with image and redeem button
-// ============================================================================
 class VoucherCard extends StatelessWidget {
   final String title;
   final String description;
@@ -133,15 +122,11 @@ class VoucherCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image Section (if available)
           if (imageUrl != null && imageUrl!.isNotEmpty)
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
               child: Stack(
                 children: [
-                  // Voucher Image
                   Image.network(
                     imageUrl!,
                     width: double.infinity,
@@ -158,11 +143,7 @@ class VoucherCard extends StatelessWidget {
                                 : [Colors.grey[400]!, Colors.grey[500]!],
                           ),
                         ),
-                        child: const Icon(
-                          Icons.card_giftcard,
-                          color: Colors.white,
-                          size: 64,
-                        ),
+                        child: const Icon(Icons.card_giftcard, color: Colors.white, size: 64),
                       );
                     },
                     loadingBuilder: (context, child, loadingProgress) {
@@ -182,44 +163,28 @@ class VoucherCard extends StatelessWidget {
                       );
                     },
                   ),
-                  
-                  // Status Badge Overlay (top-right)
                   Positioned(
                     top: 12,
                     right: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: canAfford
-                            ? const Color(0xFF2ECC71)
-                            : Colors.grey[600],
+                        color: canAfford ? const Color(0xFF2ECC71) : Colors.grey[600],
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
-                            blurRadius: 4,
-                          ),
+                          BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 4),
                         ],
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            canAfford ? Icons.check_circle : Icons.lock,
-                            color: Colors.white,
-                            size: 14,
-                          ),
+                          Icon(canAfford ? Icons.check_circle : Icons.lock,
+                              color: Colors.white, size: 14),
                           const SizedBox(width: 4),
                           Text(
                             canAfford ? 'Available' : 'Locked',
                             style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
+                                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -229,17 +194,14 @@ class VoucherCard extends StatelessWidget {
               ),
             ),
 
-          // Content Section
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Row
                 Row(
                   children: [
-                    // Gift Icon (only if no image)
-                    if (imageUrl == null || imageUrl!.isEmpty)
+                    if (imageUrl == null || imageUrl!.isEmpty) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -250,16 +212,10 @@ class VoucherCard extends StatelessWidget {
                           ),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(
-                          Icons.card_giftcard,
-                          color: Colors.white,
-                          size: 28,
-                        ),
+                        child: const Icon(Icons.card_giftcard, color: Colors.white, size: 28),
                       ),
-                    if (imageUrl == null || imageUrl!.isEmpty)
                       const SizedBox(width: 16),
-
-                    // Title and Points
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,114 +223,78 @@ class VoucherCard extends StatelessWidget {
                           Text(
                             title,
                             style: const TextStyle(
-                              color: Color(0xFF2C3E50),
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
+                                color: Color(0xFF2C3E50),
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              Icon(
-                                Icons.stars,
-                                size: 16,
-                                color: canAfford
-                                    ? const Color(0xFFF39C12)
-                                    : Colors.grey,
-                              ),
+                              Icon(Icons.stars,
+                                  size: 16,
+                                  color: canAfford ? const Color(0xFFF39C12) : Colors.grey),
                               const SizedBox(width: 4),
                               Text(
                                 '$pointsRequired pts',
                                 style: TextStyle(
-                                  color: canAfford
-                                      ? const Color(0xFFF39C12)
-                                      : Colors.grey,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                    color: canAfford ? const Color(0xFFF39C12) : Colors.grey,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-
-                    // Status Badge (only if no image)
                     if (imageUrl == null || imageUrl!.isEmpty)
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           color: canAfford
                               ? const Color(0xFF2ECC71).withOpacity(0.1)
                               : Colors.grey[200],
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: canAfford
-                                ? const Color(0xFF2ECC71)
-                                : Colors.grey[400]!,
-                          ),
+                              color: canAfford ? const Color(0xFF2ECC71) : Colors.grey[400]!),
                         ),
                         child: Text(
                           canAfford ? 'Available' : 'Locked',
                           style: TextStyle(
-                            color: canAfford
-                                ? const Color(0xFF2ECC71)
-                                : Colors.grey[600],
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
+                              color: canAfford ? const Color(0xFF2ECC71) : Colors.grey[600],
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold),
                         ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 16),
 
-                // Description
                 Text(
                   description,
-                  style: TextStyle(
-                    color: Colors.grey[700],
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: Colors.grey[700], fontSize: 14, height: 1.4),
                 ),
                 const SizedBox(height: 16),
 
-                // Divider
                 Container(height: 1, color: Colors.grey[200]),
                 const SizedBox(height: 16),
 
-                // Redeem Button
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: canAfford ? onRedeem : null,
-                    icon: Icon(
-                      canAfford ? Icons.check_circle : Icons.lock,
-                      size: 20,
-                    ),
+                    icon: Icon(canAfford ? Icons.check_circle : Icons.lock, size: 20),
                     label: Text(
-                      canAfford
-                          ? 'Redeem Now'
-                          : 'Need ${pointsRequired - userPoints} more pts',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      canAfford ? 'Redeem Now' : 'Need ${pointsRequired - userPoints} more pts',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: canAfford
-                          ? const Color(0xFF2ECC71)
-                          : Colors.grey[300],
+                      backgroundColor:
+                          canAfford ? const Color(0xFF2ECC71) : Colors.grey[300],
                       foregroundColor: canAfford ? Colors.white : Colors.grey[600],
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       elevation: canAfford ? 2 : 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
@@ -387,9 +307,6 @@ class VoucherCard extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// EMPTY STATE - No vouchers available
-// ============================================================================
 class EmptyVouchersState extends StatelessWidget {
   const EmptyVouchersState({super.key});
 
@@ -399,45 +316,25 @@ class EmptyVouchersState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.card_giftcard_outlined,
-            size: 64,
-            color: Colors.white.withOpacity(0.5),
-          ),
+          Icon(Icons.card_giftcard_outlined,
+              size: 64, color: Colors.white.withOpacity(0.5)),
           const SizedBox(height: 16),
-          Text(
-            'No vouchers available yet',
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
-              fontSize: 16,
-            ),
-          ),
+          Text('No vouchers available yet',
+              style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 16)),
           const SizedBox(height: 8),
-          Text(
-            'Check back soon for rewards!',
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
-              fontSize: 14,
-            ),
-          ),
+          Text('Check back soon for rewards!',
+              style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14)),
         ],
       ),
     );
   }
 }
 
-// ============================================================================
-// SECTION HEADER
-// ============================================================================
 class SectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
 
-  const SectionHeader({
-    super.key,
-    required this.title,
-    this.subtitle,
-  });
+  const SectionHeader({super.key, required this.title, this.subtitle});
 
   @override
   Widget build(BuildContext context) {
@@ -453,32 +350,20 @@ class SectionHeader extends StatelessWidget {
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
-                  Icons.redeem,
-                  color: Colors.white,
-                  size: 20,
-                ),
+                child: const Icon(Icons.redeem, color: Colors.white, size: 20),
               ),
               const SizedBox(width: 8),
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+                    fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
               ),
             ],
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
-            Text(
-              subtitle!,
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.white.withOpacity(0.7),
-              ),
-            ),
+            Text(subtitle!,
+                style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.7))),
           ],
         ],
       ),

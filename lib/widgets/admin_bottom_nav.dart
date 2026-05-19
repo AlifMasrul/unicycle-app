@@ -23,45 +23,111 @@ class AdminBottomNav extends StatelessWidget {
           ),
         ],
       ),
-      child: BottomNavigationBar(
-        currentIndex: currentIndex,
-        onTap: onTap,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: Colors.black,
-        unselectedItemColor: Colors.black,
-        showSelectedLabels: true,
-        showUnselectedLabels: true,
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
-        elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined, size: 28),
-            activeIcon: Icon(Icons.home, size: 28),
-            label: 'Home',
+      child: SafeArea(
+        child: Container(
+          height: 65,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              // Tab 0: Home
+              _buildNavItem(
+                index: 0,
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home,
+                label: 'Home',
+              ),
+              
+              // Tab 1: Users
+              _buildNavItem(
+                index: 1,
+                icon: Icons.people_outline,
+                activeIcon: Icons.people,
+                label: 'Users',
+              ),
+              
+              // Tab 2: Company
+              _buildNavItem(
+                index: 2,
+                icon: Icons.business_outlined,
+                activeIcon: Icons.business,
+                label: 'Company',
+              ),
+              
+              // Tab 3: History
+              _buildNavItem(
+                index: 3,
+                icon: Icons.history_outlined,
+                activeIcon: Icons.history,
+                label: 'History',
+              ),
+              
+              // Tab 4: Rewards
+              _buildNavItem(
+                index: 4,
+                icon: Icons.card_giftcard_outlined,
+                activeIcon: Icons.card_giftcard,
+                label: 'Rewards',
+              ),
+              
+              // Tab 5: Profile
+              _buildNavItem(
+                index: 5,
+                icon: Icons.person_outline,
+                activeIcon: Icons.person,
+                label: 'Profile',
+              ),
+            ],
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline, size: 28),
-            activeIcon: Icon(Icons.people, size: 28),
-            label: 'Users',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem({
+    required int index,
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+  }) {
+    final isSelected = currentIndex == index;
+    
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => onTap(index),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isSelected ? activeIcon : icon,
+                size: 24,
+                color: isSelected 
+                    ? const Color(0xFF667EEA) 
+                    : Colors.grey,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: isSelected 
+                      ? FontWeight.bold 
+                      : FontWeight.normal,
+                  color: isSelected 
+                      ? const Color(0xFF667EEA) 
+                      : Colors.grey,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.business_outlined, size: 28),
-            activeIcon: Icon(Icons.business, size: 28),
-            label: 'Company',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.card_giftcard_outlined, size: 28),
-            activeIcon: Icon(Icons.card_giftcard, size: 28),
-            label: 'Rewards',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline, size: 28),
-            activeIcon: Icon(Icons.person, size: 28),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }

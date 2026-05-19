@@ -6,13 +6,10 @@ class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Get current user
   User? get currentUser => _auth.currentUser;
 
-  // Auth state changes stream
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  // Register new user
   Future<String?> registerUser({
     required String email,
     required String password,
@@ -21,13 +18,11 @@ class AuthService extends ChangeNotifier {
     String? universityId,
   }) async {
     try {
-      // Create user in Firebase Auth
       UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
 
-      // Create user document in Firestore
       await _firestore.collection('users').doc(userCredential.user!.uid).set({
         'name': name,
         'email': email,
@@ -40,7 +35,7 @@ class AuthService extends ChangeNotifier {
       });
 
       notifyListeners();
-      return null; // Success
+      return null;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'weak-password') {
         return 'The password is too weak.';
@@ -54,7 +49,6 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  // Login user
   Future<String?> loginUser({
     required String email,
     required String password,
@@ -65,7 +59,7 @@ class AuthService extends ChangeNotifier {
         password: password,
       );
       notifyListeners();
-      return null; // Success
+      return null;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'user-not-found') {
         return 'No user found with this email.';
@@ -79,13 +73,42 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  // Logout user
   Future<void> logout() async {
-    await _auth.signOut();
-    notifyListeners();
+    try {
+      print('🔓 Logging out user: ${currentUser?.email}');
+      await _auth.signOut();
+      print('✅ Logout successful');
+      notifyListeners();
+    } catch (e) {
+      print('❌ Logout error: $e');
+      try {
+        await _auth.signOut();
+      } catch (e2) {
+        print('❌ Force logout error: $e2');
+      }
+      notifyListeners();
+      rethrow;
+    }
   }
 
-  // Get user role from Firestore
+  Future<String?> resetPassword({required String email}) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+      return null;
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'user-not-found':
+          return 'No account found with this email address.';
+        case 'invalid-email':
+          return 'Please enter a valid email address.';
+        default:
+          return 'Something went wrong. Please try again.';
+      }
+    } catch (e) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
   Future<String> getUserRole() async {
     try {
       if (currentUser == null) {
@@ -95,7 +118,7 @@ class AuthService extends ChangeNotifier {
 
       print('🔍 DEBUG: Getting role for user UID: ${currentUser!.uid}');
       print('🔍 DEBUG: User email: ${currentUser!.email}');
-      
+
       DocumentSnapshot userDoc = await _firestore
           .collection('users')
           .doc(currentUser!.uid)
@@ -107,7 +130,7 @@ class AuthService extends ChangeNotifier {
         print('📊 DEBUG: Full user data: ${userDoc.data()}');
         return role;
       }
-      
+
       print('❌ DEBUG: User document does not exist in Firestore!');
       return 'user';
     } catch (e) {
@@ -116,7 +139,6 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  // Get user data
   Future<Map<String, dynamic>?> getUserData() async {
     try {
       if (currentUser == null) return null;
@@ -136,7 +158,6 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  // Get user points
   Future<int> getUserPoints() async {
     try {
       if (currentUser == null) return 0;
@@ -156,11 +177,16 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  // Get user data stream (real-time updates)
   Stream<DocumentSnapshot> getUserStream() {
     if (currentUser == null) {
       return Stream.empty();
     }
     return _firestore.collection('users').doc(currentUser!.uid).snapshots();
   }
+
+  bool get isLoggedIn => currentUser != null;
+
+  String? get userEmail => currentUser?.email;
+
+  String? get userId => currentUser?.uid;
 }

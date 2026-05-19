@@ -104,9 +104,9 @@ class _ManageRewardsPageState extends State<ManageRewardsPage> {
         // Filter by search query
         final rewards = snapshot.data!.docs.where((doc) {
           final data = doc.data() as Map<String, dynamic>;
-          final name = (data['title'] ?? '').toString().toLowerCase();
+          final title = (data['title'] ?? '').toString().toLowerCase(); // ← Changed to 'title'
           final description = (data['description'] ?? '').toString().toLowerCase();
-          return name.contains(_searchQuery) || description.contains(_searchQuery);
+          return title.contains(_searchQuery) || description.contains(_searchQuery);
         }).toList();
 
         if (rewards.isEmpty) {
@@ -121,13 +121,12 @@ class _ManageRewardsPageState extends State<ManageRewardsPage> {
             final data = doc.data() as Map<String, dynamic>;
 
             return RewardCard(
-              tittle: data['title'] ?? 'Unknown Reward',
+              name: data['title'] ?? 'Unknown Reward', // ← Fixed: title instead of name
               description: data['description'] ?? 'No description',
               pointsRequired: data['points_required'] ?? 0,
-              stockQuantity: data['stock_quantity'] ?? 0,
               imageUrl: data['image_url'], // ← Image URL from Firestore
               onEdit: () => _navigateToEditReward(doc.id),
-              onDelete: () => _deleteReward(doc.id, data['name'] ?? 'Unknown Reward'),
+              onDelete: () => _deleteReward(doc.id, data['title'] ?? 'Unknown Reward'), // ← Fixed: title
             );
           },
         );
@@ -148,7 +147,7 @@ class _ManageRewardsPageState extends State<ManageRewardsPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => EditVoucherPage(voucherId: voucherId, voucherName: '',),
+        builder: (context) => EditVoucherPage(voucherId: voucherId),
       ),
     );
   }

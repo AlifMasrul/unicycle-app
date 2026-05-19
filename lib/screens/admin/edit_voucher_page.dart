@@ -10,7 +10,7 @@ class EditVoucherPage extends StatefulWidget {
 
   const EditVoucherPage({
     super.key,
-    required this.voucherId, required String voucherName,
+    required this.voucherId,
   });
 
   @override
@@ -23,7 +23,6 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _pointsController = TextEditingController();
-  final _stockController = TextEditingController();
 
   File? _selectedImage;
   String? _currentImageUrl;
@@ -41,7 +40,6 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
     _nameController.dispose();
     _descriptionController.dispose();
     _pointsController.dispose();
-    _stockController.dispose();
     super.dispose();
   }
 
@@ -57,10 +55,9 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
       if (doc.exists) {
         final data = doc.data()!;
         setState(() {
-          _nameController.text = data['title'] ?? '';
+          _nameController.text = data['title'] ?? ''; // ← Fixed: title instead of name
           _descriptionController.text = data['description'] ?? '';
           _pointsController.text = (data['points_required'] ?? 0).toString();
-          _stockController.text = (data['stock_quantity'] ?? 0).toString();
           _currentImageUrl = data['image_url'];
           _isLoading = false;
         });
@@ -186,24 +183,6 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
                                         return null;
                                       },
                                     ),
-                                    const SizedBox(height: 20),
-
-                                    // Stock Field
-                                    VoucherInputField(
-                                      label: 'Stock Quantity',
-                                      icon: Icons.inventory,
-                                      controller: _stockController,
-                                      keyboardType: TextInputType.number,
-                                      validator: (value) {
-                                        if (value == null || value.isEmpty) {
-                                          return 'Please enter stock quantity';
-                                        }
-                                        if (int.tryParse(value) == null) {
-                                          return 'Please enter a valid number';
-                                        }
-                                        return null;
-                                      },
-                                    ),
                                   ],
                                 ),
                               ),
@@ -282,10 +261,9 @@ class _EditVoucherPageState extends State<EditVoucherPage> {
           .collection('vouchers')
           .doc(widget.voucherId)
           .update({
-        'name': _nameController.text.trim(),
+        'title': _nameController.text.trim(), // ← Fixed: title instead of name
         'description': _descriptionController.text.trim(),
         'points_required': int.parse(_pointsController.text.trim()),
-        'stock_quantity': int.parse(_stockController.text.trim()),
         'image_url': imageUrl,
         'updated_at': FieldValue.serverTimestamp(),
       });
